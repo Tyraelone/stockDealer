@@ -18,8 +18,8 @@ export interface ExplanationTemplateOutput {
 export function renderExplanation(result: ExplanationTemplateInput): ExplanationTemplateOutput {
   return {
     summary: `Current action: ${result.action}. Confidence: ${result.confidence}/100.`,
-    reasonLines: [...result.reasons],
-    riskLines: [...result.risks],
+    reasonLines: result.reasons.slice(0, 3),
+    riskLines: result.risks.slice(0, 2),
     waitLine: result.waitCondition,
   };
 }
