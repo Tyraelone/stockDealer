@@ -28,17 +28,20 @@ export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
   const { loadSnapshot = loadLocalSnapshot } = options;
   const [result, setResult] = useState<LocalAnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
   const requestIdRef = useRef(0);
 
   async function analyzeStock(ticker: string) {
     const requestId = requestIdRef.current + 1;
     requestIdRef.current = requestId;
     setError(null);
+    setIsLoading(true);
 
     const normalizedTicker = ticker.trim();
     if (!normalizedTicker) {
       setError('Enter a stock code before analyzing.');
       setResult(null);
+      setIsLoading(false);
       return;
     }
 
@@ -86,12 +89,17 @@ export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
       const message = caughtError instanceof Error ? caughtError.message : 'Analysis failed.';
       setError(message);
       setResult(null);
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }
 
   return {
     analyzeStock,
     error,
+    isLoading,
     result,
   };
 }
