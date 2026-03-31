@@ -27,13 +27,13 @@ export default function App() {
       {error ? <p role="alert">{error}</p> : null}
       {result ? (
         <section aria-label="analysis result">
-          <p>{result.summary}</p>
+          <p>{result.display.summary}</p>
           <ul>
-            {result.reasonLines.map((reason) => (
+            {result.display.reasonLines.map((reason) => (
               <li key={reason}>{reason}</li>
             ))}
           </ul>
-          <p>{result.waitLine}</p>
+          <p>{result.display.waitLine}</p>
         </section>
       ) : null}
     </main>

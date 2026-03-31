@@ -1,5 +1,16 @@
+import { z } from 'zod';
+
+import { EventRiskSignal } from '../../domain/decision-engine/types';
 import { stockSchema } from '../../domain/schemas/stock';
 import { localSnapshotFixtures, type LocalSnapshot } from './fixtures';
+
+const localSnapshotSchema = stockSchema.extend({
+  closes: z.array(z.number().finite().positive()).min(1),
+  volumes: z.array(z.number().finite().positive()).min(1),
+  eventRisk: z.custom<EventRiskSignal>((value) =>
+    value === 'positive' || value === 'none' || value === 'negative',
+  ),
+}).strict();
 
 export async function loadLocalSnapshot(ticker: string): Promise<LocalSnapshot> {
   const fixture = localSnapshotFixtures[ticker.trim()];
@@ -8,10 +19,5 @@ export async function loadLocalSnapshot(ticker: string): Promise<LocalSnapshot> 
     throw new Error(`No local snapshot fixture found for ${ticker}.`);
   }
 
-  stockSchema.parse({
-    ticker: fixture.ticker,
-    name: fixture.name,
-    market: fixture.market,
-  });
-  return fixture;
+  return localSnapshotSchema.parse(fixture);
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { evaluateStock } from '../../domain/decision-engine/evaluateStock';
 import { renderExplanation } from '../../domain/explanation-template/renderExplanation';
@@ -15,11 +15,24 @@ export interface LocalAnalysisViewModel {
   waitLine: string;
 }
 
-export function useAnalyzeStock() {
-  const [result, setResult] = useState<LocalAnalysisViewModel | null>(null);
+export interface LocalAnalysisResult {
+  analysis: AnalysisResult;
+  display: LocalAnalysisViewModel;
+}
+
+export interface UseAnalyzeStockOptions {
+  loadSnapshot?: typeof loadLocalSnapshot;
+}
+
+export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
+  const { loadSnapshot = loadLocalSnapshot } = options;
+  const [result, setResult] = useState<LocalAnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   async function analyzeStock(ticker: string) {
+    const requestId = requestIdRef.current + 1;
+    requestIdRef.current = requestId;
     setError(null);
 
     const normalizedTicker = ticker.trim();
@@ -30,7 +43,7 @@ export function useAnalyzeStock() {
     }
 
     try {
-      const snapshot = await loadLocalSnapshot(normalizedTicker);
+      const snapshot = await loadSnapshot(normalizedTicker);
       const decision = evaluateStock({
         closes: snapshot.closes,
         volumes: snapshot.volumes,
@@ -51,14 +64,25 @@ export function useAnalyzeStock() {
         waitCondition: analysisResult.waitCondition,
       });
 
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
       setResult({
-        summary: explanation.summary,
-        confidence: analysisResult.confidence,
-        reasonLines: explanation.reasonLines,
-        riskLines: explanation.riskLines,
-        waitLine: explanation.waitLine,
+        analysis: analysisResult,
+        display: {
+          summary: explanation.summary,
+          confidence: analysisResult.confidence,
+          reasonLines: explanation.reasonLines,
+          riskLines: explanation.riskLines,
+          waitLine: explanation.waitLine,
+        },
       });
     } catch (caughtError) {
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
       const message = caughtError instanceof Error ? caughtError.message : 'Analysis failed.';
       setError(message);
       setResult(null);
