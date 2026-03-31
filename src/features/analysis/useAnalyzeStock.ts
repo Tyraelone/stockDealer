@@ -16,6 +16,7 @@ export interface LocalAnalysisViewModel {
 }
 
 export interface LocalAnalysisResult {
+  ticker: string;
   analysis: AnalysisResult;
   display: LocalAnalysisViewModel;
 }
@@ -73,6 +74,7 @@ export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
       }
 
       setResult({
+        ticker: normalizedTicker,
         analysis: analysisResult,
         display: {
           summary: explanation.summary,

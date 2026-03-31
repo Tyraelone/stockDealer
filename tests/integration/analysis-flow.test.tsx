@@ -62,6 +62,24 @@ test('shows a validation error for a blank ticker before snapshot loading', asyn
   expect(await screen.findByRole('alert')).toHaveTextContent(/enter a stock code/i);
 });
 
+test('keeps history tied to the completed analysis instead of the current input field', async () => {
+  const user = userEvent.setup();
+
+  render(<App />);
+
+  await user.type(screen.getByLabelText(/stock code/i), '600519');
+  await user.click(screen.getByRole('button', { name: /analyze/i }));
+
+  expect(await screen.findByText('600519')).toBeInTheDocument();
+
+  await user.clear(screen.getByLabelText(/stock code/i));
+  await user.type(screen.getByLabelText(/stock code/i), '000001');
+
+  const historyEntries = screen.getAllByText(/600519/i);
+  expect(historyEntries).toHaveLength(1);
+  expect(screen.queryByText('000001')).not.toBeInTheDocument();
+});
+
 test('disables submit and hides stale results while a new analysis is loading', async () => {
   const user = userEvent.setup();
   const deferred = createDeferred<LocalSnapshot>();
