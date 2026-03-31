@@ -10,7 +10,9 @@ const localSnapshotSchema = stockSchema.extend({
   eventRisk: z.custom<EventRiskSignal>((value) =>
     value === 'positive' || value === 'none' || value === 'negative',
   ),
-}).strict();
+}).strict().refine((snapshot) => snapshot.closes.length === snapshot.volumes.length, {
+  message: 'Snapshot closes and volumes must have the same length.',
+});
 
 export async function loadLocalSnapshot(ticker: string): Promise<LocalSnapshot> {
   const fixture = localSnapshotFixtures[ticker.trim()];
