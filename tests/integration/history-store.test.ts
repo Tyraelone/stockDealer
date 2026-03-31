@@ -51,6 +51,15 @@ test('treats corrupted persisted json as empty history', () => {
   expect(store.entries).toEqual([]);
 });
 
+test('treats valid non-array persisted payloads as empty history', () => {
+  const fakeStorage = new FakeStorage();
+  fakeStorage.setItem('stockdealer.history', JSON.stringify({}));
+
+  const store = createHistoryStore(fakeStorage);
+
+  expect(store.entries).toEqual([]);
+});
+
 test('drops malformed persisted history entries during hydration', () => {
   const fakeStorage = new FakeStorage();
   fakeStorage.setItem(

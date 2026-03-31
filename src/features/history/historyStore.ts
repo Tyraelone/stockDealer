@@ -43,8 +43,8 @@ export function createHistoryStore(storage: Storage): HistoryStore {
   };
 }
 
-function hydrateEntries(entries: HistoryEntry[] | null) {
-  if (!entries) {
+function hydrateEntries(entries: HistoryEntry[] | null | unknown) {
+  if (!Array.isArray(entries)) {
     return [];
   }
 
