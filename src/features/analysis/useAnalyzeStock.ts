@@ -46,6 +46,7 @@ export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
     }
 
     try {
+      setResult(null);
       const snapshot = await loadSnapshot(normalizedTicker);
       const decision = evaluateStock({
         closes: snapshot.closes,

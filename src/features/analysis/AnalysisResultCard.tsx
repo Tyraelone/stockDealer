@@ -1,19 +1,30 @@
-import type { LocalAnalysisResult } from './useAnalyzeStock';
-
 export interface AnalysisResultCardProps {
-  result: LocalAnalysisResult;
+  action: string;
+  confidence: number;
+  reasons: string[];
+  risks: string[];
+  waitCondition: string;
+  disclaimer: string;
 }
 
-export function AnalysisResultCard({ result }: AnalysisResultCardProps) {
+export function AnalysisResultCard({
+  action,
+  confidence,
+  reasons,
+  risks,
+  waitCondition,
+  disclaimer,
+}: AnalysisResultCardProps) {
   return (
     <section aria-label="analysis result">
       <h2>Analysis result</h2>
-      <p>{result.display.summary}</p>
+      <p>Current action: {action}</p>
+      <p>Confidence: {confidence}/100</p>
 
       <section>
         <h3>Reasons</h3>
         <ul>
-          {result.display.reasonLines.map((reason) => (
+          {reasons.map((reason) => (
             <li key={reason}>{reason}</li>
           ))}
         </ul>
@@ -22,7 +33,7 @@ export function AnalysisResultCard({ result }: AnalysisResultCardProps) {
       <section>
         <h3>Risks</h3>
         <ul>
-          {result.display.riskLines.map((risk) => (
+          {risks.map((risk) => (
             <li key={risk}>{risk}</li>
           ))}
         </ul>
@@ -30,10 +41,10 @@ export function AnalysisResultCard({ result }: AnalysisResultCardProps) {
 
       <section>
         <h3>Wait condition</h3>
-        <p>{result.display.waitLine}</p>
+        <p>{waitCondition}</p>
       </section>
 
-      <p>{result.analysis.disclaimer}</p>
+      <p>{disclaimer}</p>
     </section>
   );
 }

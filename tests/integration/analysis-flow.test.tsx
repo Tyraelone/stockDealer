@@ -1,6 +1,32 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { beforeEach, vi } from 'vitest';
+
+import type { LocalSnapshot } from '../../src/infra/data-provider/fixtures';
 import App from '../../src/app/App';
+
+const providerModule = await vi.importActual<typeof import('../../src/infra/data-provider/loadLocalSnapshot')>(
+  '../../src/infra/data-provider/loadLocalSnapshot',
+);
+
+let loadSnapshotImpl: typeof providerModule.loadLocalSnapshot = providerModule.loadLocalSnapshot;
+
+vi.mock('../../src/infra/data-provider/loadLocalSnapshot', () => ({
+  loadLocalSnapshot: (ticker: string) => loadSnapshotImpl(ticker),
+}));
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+
+  return { promise, resolve };
+}
+
+beforeEach(() => {
+  loadSnapshotImpl = providerModule.loadLocalSnapshot;
+});
 
 test('renders the stock analysis shell', () => {
   render(<App />);
@@ -34,4 +60,45 @@ test('shows a validation error for a blank ticker before snapshot loading', asyn
   await user.click(screen.getByRole('button', { name: /analyze/i }));
 
   expect(await screen.findByRole('alert')).toHaveTextContent(/enter a stock code/i);
+});
+
+test('disables submit and hides stale results while a new analysis is loading', async () => {
+  const user = userEvent.setup();
+  const deferred = createDeferred<LocalSnapshot>();
+
+  loadSnapshotImpl = vi.fn(async (ticker: string) => {
+    if (ticker === '000001') {
+      return deferred.promise;
+    }
+
+    return providerModule.loadLocalSnapshot(ticker);
+  });
+
+  render(<App />);
+
+  await user.type(screen.getByLabelText(/stock code/i), '600519');
+  await user.click(screen.getByRole('button', { name: /analyze/i }));
+
+  expect(await screen.findByRole('heading', { name: /analysis result/i })).toBeInTheDocument();
+  expect(screen.getByText(/current action:/i)).toBeInTheDocument();
+
+  await user.clear(screen.getByLabelText(/stock code/i));
+  await user.type(screen.getByLabelText(/stock code/i), '000001');
+  await user.click(screen.getByRole('button', { name: /analyze/i }));
+
+  expect(screen.getByRole('button', { name: /analyzing/i })).toBeDisabled();
+  expect(screen.queryByRole('heading', { name: /analysis result/i })).not.toBeInTheDocument();
+
+  deferred.resolve({
+    ticker: '000001',
+    name: 'Ping An Bank',
+    market: 'SZSE',
+    closes: [10, 10.2, 10.4, 10.7],
+    volumes: [1000, 1050, 1150, 1300],
+    eventRisk: 'none',
+  });
+
+  expect(await screen.findByRole('heading', { name: /analysis result/i })).toBeInTheDocument();
+  expect(screen.getByText(/current action:/i)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /analyze/i })).toBeEnabled();
 });

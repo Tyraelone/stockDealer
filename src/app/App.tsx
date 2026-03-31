@@ -24,7 +24,16 @@ export default function App() {
         onSubmit={handleSubmit}
       />
       {error ? <p role="alert">{error}</p> : null}
-      {result ? <AnalysisResultCard result={result} /> : null}
+      {result ? (
+        <AnalysisResultCard
+          action={result.analysis.action}
+          confidence={result.analysis.confidence}
+          reasons={result.display.reasonLines}
+          risks={result.display.riskLines}
+          waitCondition={result.display.waitLine}
+          disclaimer={result.analysis.disclaimer}
+        />
+      ) : null}
     </main>
   );
 }
