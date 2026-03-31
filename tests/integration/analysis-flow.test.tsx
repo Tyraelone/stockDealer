@@ -26,6 +26,7 @@ function createDeferred<T>() {
 
 beforeEach(() => {
   loadSnapshotImpl = providerModule.loadLocalSnapshot;
+  globalThis.localStorage?.clear?.();
 });
 
 test('renders the stock analysis shell', () => {

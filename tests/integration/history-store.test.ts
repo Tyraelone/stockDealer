@@ -41,3 +41,41 @@ test('persists recent analyses and restores them on reload', () => {
   const reloaded = createHistoryStore(fakeStorage);
   expect(reloaded.entries[0].ticker).toBe('600519');
 });
+
+test('treats corrupted persisted json as empty history', () => {
+  const fakeStorage = new FakeStorage();
+  fakeStorage.setItem('stockdealer.history', '{bad json');
+
+  const store = createHistoryStore(fakeStorage);
+
+  expect(store.entries).toEqual([]);
+});
+
+test('drops malformed persisted history entries during hydration', () => {
+  const fakeStorage = new FakeStorage();
+  fakeStorage.setItem(
+    'stockdealer.history',
+    JSON.stringify([
+      {
+        ticker: '600519',
+        action: 'buy',
+        createdAt: '2026-03-31T00:00:00Z',
+      },
+      {
+        ticker: '',
+        action: 'moon',
+        createdAt: 123,
+      },
+    ]),
+  );
+
+  const store = createHistoryStore(fakeStorage);
+
+  expect(store.entries).toEqual([
+    {
+      ticker: '600519',
+      action: 'buy',
+      createdAt: '2026-03-31T00:00:00Z',
+    },
+  ]);
+});

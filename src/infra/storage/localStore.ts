@@ -47,15 +47,29 @@ export function resolveStorage(storage: unknown): Storage {
 export function createLocalStore<T>(storage: Storage, key: string): LocalStore<T> {
   return {
     load() {
-      const rawValue = storage.getItem(key);
+      let rawValue: string | null;
+      try {
+        rawValue = storage.getItem(key);
+      } catch {
+        return null;
+      }
+
       if (!rawValue) {
         return null;
       }
 
-      return JSON.parse(rawValue) as T;
+      try {
+        return JSON.parse(rawValue) as T;
+      } catch {
+        return null;
+      }
     },
     save(value) {
-      storage.setItem(key, JSON.stringify(value));
+      try {
+        storage.setItem(key, JSON.stringify(value));
+      } catch {
+        // Ignore storage failures in this shared infra layer and keep the app usable.
+      }
     },
   };
 }

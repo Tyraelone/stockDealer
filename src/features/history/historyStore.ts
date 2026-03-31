@@ -1,4 +1,5 @@
 import { createLocalStore } from '../../infra/storage/localStore';
+import { z } from 'zod';
 
 export interface HistoryEntry {
   ticker: string;
@@ -15,6 +16,11 @@ export interface HistoryStore {
 
 const HISTORY_STORAGE_KEY = 'stockdealer.history';
 const MAX_HISTORY_ENTRIES = 10;
+const historyEntrySchema = z.object({
+  ticker: z.string().trim().min(1),
+  action: z.enum(['buy', 'watch', 'avoid']),
+  createdAt: z.string().trim().min(1),
+});
 
 export function createHistoryStore(storage: Storage): HistoryStore {
   const localStore = createLocalStore<HistoryEntry[]>(storage, HISTORY_STORAGE_KEY);
@@ -38,5 +44,12 @@ export function createHistoryStore(storage: Storage): HistoryStore {
 }
 
 function hydrateEntries(entries: HistoryEntry[] | null) {
-  return entries ?? [];
+  if (!entries) {
+    return [];
+  }
+
+  return entries.flatMap((entry) => {
+    const parsed = historyEntrySchema.safeParse(entry);
+    return parsed.success ? [parsed.data] : [];
+  });
 }
