@@ -1,7 +1,7 @@
 {
   "productName": "StockDealer",
   "version": "0.1.0",
-  "identifier": "com.stockdealer.app",
+  "identifier": "com.stockdealer.stockdealer",
   "build": {
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build",
