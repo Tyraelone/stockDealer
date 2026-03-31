@@ -99,8 +99,15 @@ function hasConsistentReasoning(
   const suggestsLowRisk = normalizedReasons.some((line) =>
     /\b(low risk|safe setup|risk is low)\b/.test(line),
   );
+  const suggestsAvoidingEntry = normalizedReasons.some((line) =>
+    /\b(avoid|hold off|stay out|do not enter|don't enter|wait until)\b/.test(line),
+  );
 
   if (localAnalysis.action !== 'buy' && suggestsImmediateBuy) {
+    return false;
+  }
+
+  if (localAnalysis.action === 'buy' && suggestsAvoidingEntry) {
     return false;
   }
 

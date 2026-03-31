@@ -27,6 +27,30 @@ const localDisplay = {
   waitLine: 'Wait for stronger volume confirmation.',
 };
 
+const localBuyAnalysis: AnalysisResult = {
+  action: 'buy',
+  confidence: 84,
+  signals: {
+    trend: 'positive',
+    volume: 'supportive',
+    risk: 'low',
+    event: 'none',
+  },
+  reasons: ['Price trend is still pointing up.'],
+  risks: ['The move may stall without fresh confirmation.'],
+  waitCondition: 'Wait for a pullback that keeps trend and volume intact.',
+  disclaimer: 'For decision support only.',
+  sourceMode: 'local_template',
+};
+
+const localBuyDisplay = {
+  summary: 'Current action: buy. Confidence: 84/100.',
+  confidence: 84,
+  reasonLines: ['Price trend is still pointing up.'],
+  riskLines: ['The move may stall without fresh confirmation.'],
+  waitLine: 'Wait for a pullback that keeps trend and volume intact.',
+};
+
 test('uses rewritten reasons when the remote payload is valid', async () => {
   const result = await enhanceExplanation({
     localAnalysis,
@@ -71,4 +95,18 @@ test('falls back to the local template when rewritten reasons contradict the loc
   expect(result.sourceMode).toBe('local_template');
   expect(result.analysis).toEqual(localAnalysis);
   expect(result.display).toEqual(localDisplay);
+});
+
+test('falls back to the local template when a local buy is rewritten into an avoid-or-wait message', async () => {
+  const result = await enhanceExplanation({
+    localAnalysis: localBuyAnalysis,
+    localDisplay: localBuyDisplay,
+    fetcher: async () => ({
+      reasonLines: ['Avoid entering now until the setup improves.'],
+    }),
+  });
+
+  expect(result.sourceMode).toBe('local_template');
+  expect(result.analysis).toEqual(localBuyAnalysis);
+  expect(result.display).toEqual(localBuyDisplay);
 });
