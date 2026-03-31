@@ -9,6 +9,7 @@ export interface HistoryEntry {
 export interface HistoryStore {
   entries: HistoryEntry[];
   addEntry(entry: HistoryEntry): void;
+  hydrate(): void;
   listEntries(): HistoryEntry[];
 }
 
@@ -17,7 +18,7 @@ const MAX_HISTORY_ENTRIES = 10;
 
 export function createHistoryStore(storage: Storage): HistoryStore {
   const localStore = createLocalStore<HistoryEntry[]>(storage, HISTORY_STORAGE_KEY);
-  let entries = hydrate(localStore.load());
+  let entries = hydrateEntries(localStore.load());
 
   return {
     get entries() {
@@ -27,12 +28,15 @@ export function createHistoryStore(storage: Storage): HistoryStore {
       entries = [entry, ...entries].slice(0, MAX_HISTORY_ENTRIES);
       localStore.save(entries);
     },
+    hydrate() {
+      entries = hydrateEntries(localStore.load());
+    },
     listEntries() {
       return entries;
     },
   };
 }
 
-function hydrate(entries: HistoryEntry[] | null) {
+function hydrateEntries(entries: HistoryEntry[] | null) {
   return entries ?? [];
 }
