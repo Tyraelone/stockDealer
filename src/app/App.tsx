@@ -20,7 +20,9 @@ export default function App() {
     enhancementMode: false,
     acceptedDisclaimerVersion: null,
   });
-  const { analyzeStock, error, isLoading, result } = useAnalyzeStock();
+  const { analyzeStock, error, isLoading, result } = useAnalyzeStock({
+    enhancementMode: settings.enhancementMode,
+  });
   const storage = useMemo(() => resolveStorage(globalThis.localStorage), []);
   const historyStore = useMemo(
     () => createHistoryStore(storage),

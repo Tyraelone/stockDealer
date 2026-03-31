@@ -13,11 +13,19 @@ import { resolveStorage } from '../../src/infra/storage/localStore';
 const providerModule = await vi.importActual<typeof import('../../src/infra/data-provider/loadLocalSnapshot')>(
   '../../src/infra/data-provider/loadLocalSnapshot',
 );
+const remoteModule = await vi.importActual<typeof import('../../src/infra/remote-explainer/enhanceExplanation')>(
+  '../../src/infra/remote-explainer/enhanceExplanation',
+);
 
 let loadSnapshotImpl: typeof providerModule.loadLocalSnapshot = providerModule.loadLocalSnapshot;
+let enhanceExplanationImpl: typeof remoteModule.enhanceExplanation = remoteModule.enhanceExplanation;
 
 vi.mock('../../src/infra/data-provider/loadLocalSnapshot', () => ({
   loadLocalSnapshot: (ticker: string) => loadSnapshotImpl(ticker),
+}));
+vi.mock('../../src/infra/remote-explainer/enhanceExplanation', () => ({
+  enhanceExplanation: (options: Parameters<typeof remoteModule.enhanceExplanation>[0]) =>
+    enhanceExplanationImpl(options),
 }));
 
 function createDeferred<T>() {
@@ -31,6 +39,7 @@ function createDeferred<T>() {
 
 beforeEach(() => {
   loadSnapshotImpl = providerModule.loadLocalSnapshot;
+  enhanceExplanationImpl = remoteModule.enhanceExplanation;
   resolveStorage(globalThis.localStorage).clear();
 });
 
@@ -111,6 +120,38 @@ test('shows disclaimer as pending when only an older version was accepted', () =
   ).toBeChecked();
   expect(screen.getByText(/disclaimer status: pending/i)).toBeInTheDocument();
   expect(screen.queryByText(new RegExp(`accepted \\(${CURRENT_DISCLAIMER_VERSION}\\)`, 'i'))).not.toBeInTheDocument();
+});
+
+test('only uses remote explanation enhancement when enhancement mode is enabled', async () => {
+  const user = userEvent.setup();
+  const enhanceSpy = vi.fn(async ({ localAnalysis, localDisplay }) => ({
+    sourceMode: 'remote_enhanced' as const,
+    display: {
+      ...localDisplay,
+      reasonLines: ['Enhanced reason from remote explainer.'],
+    },
+    analysis: {
+      ...localAnalysis,
+      sourceMode: 'remote_enhanced' as const,
+    },
+  }));
+  enhanceExplanationImpl = enhanceSpy;
+
+  render(<App />);
+
+  await user.type(screen.getByLabelText(/stock code/i), '600519');
+  await user.click(screen.getByRole('button', { name: /analyze/i }));
+
+  expect(await screen.findByRole('heading', { name: /analysis result/i })).toBeInTheDocument();
+  expect(screen.getByText(/price trend/i)).toBeInTheDocument();
+  expect(screen.queryByText(/enhanced reason from remote explainer/i)).not.toBeInTheDocument();
+  expect(enhanceSpy).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole('checkbox', { name: /enable enhanced explanations/i }));
+  await user.click(screen.getByRole('button', { name: /analyze/i }));
+
+  expect(await screen.findByText(/enhanced reason from remote explainer/i)).toBeInTheDocument();
+  expect(enhanceSpy).toHaveBeenCalledTimes(1);
 });
 
 test('keeps history tied to the completed analysis instead of the current input field', async () => {

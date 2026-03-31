@@ -4,6 +4,7 @@ import { evaluateStock } from '../../domain/decision-engine/evaluateStock';
 import { renderExplanation } from '../../domain/explanation-template/renderExplanation';
 import { analysisResultSchema, type AnalysisResult } from '../../domain/schemas/analysis';
 import { loadLocalSnapshot } from '../../infra/data-provider/loadLocalSnapshot';
+import { enhanceExplanation } from '../../infra/remote-explainer/enhanceExplanation';
 
 const LOCAL_DISCLAIMER = 'For decision support only.';
 
@@ -23,10 +24,16 @@ export interface LocalAnalysisResult {
 
 export interface UseAnalyzeStockOptions {
   loadSnapshot?: typeof loadLocalSnapshot;
+  enhancementMode?: boolean;
+  enhanceRemote?: typeof enhanceExplanation;
 }
 
 export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
-  const { loadSnapshot = loadLocalSnapshot } = options;
+  const {
+    loadSnapshot = loadLocalSnapshot,
+    enhancementMode = false,
+    enhanceRemote = enhanceExplanation,
+  } = options;
   const [result, setResult] = useState<LocalAnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -73,16 +80,33 @@ export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
         return;
       }
 
+      const localDisplay = {
+        summary: explanation.summary,
+        confidence: analysisResult.confidence,
+        reasonLines: explanation.reasonLines,
+        riskLines: explanation.riskLines,
+        waitLine: explanation.waitLine,
+      };
+
+      const enhanced = enhancementMode
+        ? await enhanceRemote({
+            localAnalysis: analysisResult,
+            localDisplay,
+          })
+        : {
+            analysis: analysisResult,
+            display: localDisplay,
+            sourceMode: 'local_template' as const,
+          };
+
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
       setResult({
         ticker: normalizedTicker,
-        analysis: analysisResult,
-        display: {
-          summary: explanation.summary,
-          confidence: analysisResult.confidence,
-          reasonLines: explanation.reasonLines,
-          riskLines: explanation.riskLines,
-          waitLine: explanation.waitLine,
-        },
+        analysis: enhanced.analysis,
+        display: enhanced.display,
       });
     } catch (caughtError) {
       if (requestId !== requestIdRef.current) {
