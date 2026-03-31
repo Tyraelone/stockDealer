@@ -31,6 +31,8 @@ class MemoryStorage implements Storage {
   }
 }
 
+const fallbackStorage = new MemoryStorage();
+
 export function resolveStorage(storage: unknown): Storage {
   if (
     storage &&
@@ -41,7 +43,7 @@ export function resolveStorage(storage: unknown): Storage {
     return storage as Storage;
   }
 
-  return new MemoryStorage();
+  return fallbackStorage;
 }
 
 export function createLocalStore<T>(storage: Storage, key: string): LocalStore<T> {

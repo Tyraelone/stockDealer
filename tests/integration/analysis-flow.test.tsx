@@ -4,6 +4,7 @@ import { beforeEach, vi } from 'vitest';
 
 import type { LocalSnapshot } from '../../src/infra/data-provider/fixtures';
 import App from '../../src/app/App';
+import { resolveStorage } from '../../src/infra/storage/localStore';
 
 const providerModule = await vi.importActual<typeof import('../../src/infra/data-provider/loadLocalSnapshot')>(
   '../../src/infra/data-provider/loadLocalSnapshot',
@@ -26,7 +27,7 @@ function createDeferred<T>() {
 
 beforeEach(() => {
   loadSnapshotImpl = providerModule.loadLocalSnapshot;
-  globalThis.localStorage?.clear?.();
+  resolveStorage(globalThis.localStorage).clear();
 });
 
 test('renders the stock analysis shell', () => {
@@ -61,6 +62,33 @@ test('shows a validation error for a blank ticker before snapshot loading', asyn
   await user.click(screen.getByRole('button', { name: /analyze/i }));
 
   expect(await screen.findByRole('alert')).toHaveTextContent(/enter a stock code/i);
+});
+
+test('persists enhancement mode and disclaimer acceptance through the settings panel', async () => {
+  const user = userEvent.setup();
+  const { unmount } = render(<App />);
+
+  const enhancementToggle = screen.getByRole('checkbox', { name: /enable enhanced explanations/i });
+  const acceptDisclaimerButton = screen.getByRole('button', {
+    name: /accept current disclaimer/i,
+  });
+
+  expect(enhancementToggle).not.toBeChecked();
+  expect(screen.getByText(/disclaimer status: pending/i)).toBeInTheDocument();
+
+  await user.click(enhancementToggle);
+  await user.click(acceptDisclaimerButton);
+
+  expect(enhancementToggle).toBeChecked();
+  expect(screen.getByText(/disclaimer status: accepted \(v1\)/i)).toBeInTheDocument();
+
+  unmount();
+  render(<App />);
+
+  expect(
+    screen.getByRole('checkbox', { name: /enable enhanced explanations/i }),
+  ).toBeChecked();
+  expect(screen.getByText(/disclaimer status: accepted \(v1\)/i)).toBeInTheDocument();
 });
 
 test('keeps history tied to the completed analysis instead of the current input field', async () => {

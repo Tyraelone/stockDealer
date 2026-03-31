@@ -4,21 +4,37 @@ import { AnalysisResultCard } from '../features/analysis/AnalysisResultCard';
 import { useAnalyzeStock } from '../features/analysis/useAnalyzeStock';
 import { HistoryPanel } from '../features/history/HistoryPanel';
 import { createHistoryStore, type HistoryEntry } from '../features/history/historyStore';
+import {
+  createSettingsStore,
+  CURRENT_DISCLAIMER_VERSION,
+  type SettingsState,
+} from '../features/settings/settingsStore';
+import { SettingsPanel } from '../features/settings/SettingsPanel';
 import { resolveStorage } from '../infra/storage/localStore';
 import { StockInputForm } from '../features/stock-input/StockInputForm';
 
 export default function App() {
   const [ticker, setTicker] = useState('');
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
+  const [settings, setSettings] = useState<SettingsState>({
+    enhancementMode: false,
+    acceptedDisclaimerVersion: null,
+  });
   const { analyzeStock, error, isLoading, result } = useAnalyzeStock();
+  const storage = useMemo(() => resolveStorage(globalThis.localStorage), []);
   const historyStore = useMemo(
-    () => createHistoryStore(resolveStorage(globalThis.localStorage)),
-    [],
+    () => createHistoryStore(storage),
+    [storage],
   );
+  const settingsStore = useMemo(() => createSettingsStore(storage), [storage]);
 
   useEffect(() => {
     setHistoryEntries(historyStore.listEntries());
   }, [historyStore]);
+
+  useEffect(() => {
+    setSettings(settingsStore.hydrate());
+  }, [settingsStore]);
 
   useEffect(() => {
     if (!result) {
@@ -36,6 +52,16 @@ export default function App() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await analyzeStock(ticker);
+  }
+
+  function handleEnhancementModeChange(value: boolean) {
+    settingsStore.setEnhancementMode(value);
+    setSettings(settingsStore.hydrate());
+  }
+
+  function handleAcceptDisclaimer() {
+    settingsStore.acceptDisclaimer(CURRENT_DISCLAIMER_VERSION);
+    setSettings(settingsStore.hydrate());
   }
 
   return (
@@ -60,6 +86,12 @@ export default function App() {
         />
       ) : null}
       <HistoryPanel entries={historyEntries} />
+      <SettingsPanel
+        enhancementMode={settings.enhancementMode}
+        acceptedDisclaimerVersion={settings.acceptedDisclaimerVersion}
+        onEnhancementModeChange={handleEnhancementModeChange}
+        onAcceptDisclaimer={handleAcceptDisclaimer}
+      />
     </main>
   );
 }
