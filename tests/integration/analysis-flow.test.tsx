@@ -4,6 +4,10 @@ import { beforeEach, vi } from 'vitest';
 
 import type { LocalSnapshot } from '../../src/infra/data-provider/fixtures';
 import App from '../../src/app/App';
+import {
+  CURRENT_DISCLAIMER_VERSION,
+  SETTINGS_STORAGE_KEY,
+} from '../../src/features/settings/settingsStore';
 import { resolveStorage } from '../../src/infra/storage/localStore';
 
 const providerModule = await vi.importActual<typeof import('../../src/infra/data-provider/loadLocalSnapshot')>(
@@ -89,6 +93,24 @@ test('persists enhancement mode and disclaimer acceptance through the settings p
     screen.getByRole('checkbox', { name: /enable enhanced explanations/i }),
   ).toBeChecked();
   expect(screen.getByText(/disclaimer status: accepted \(v1\)/i)).toBeInTheDocument();
+});
+
+test('shows disclaimer as pending when only an older version was accepted', () => {
+  resolveStorage(globalThis.localStorage).setItem(
+    SETTINGS_STORAGE_KEY,
+    JSON.stringify({
+      enhancementMode: true,
+      acceptedDisclaimerVersion: 'v0',
+    }),
+  );
+
+  render(<App />);
+
+  expect(
+    screen.getByRole('checkbox', { name: /enable enhanced explanations/i }),
+  ).toBeChecked();
+  expect(screen.getByText(/disclaimer status: pending/i)).toBeInTheDocument();
+  expect(screen.queryByText(new RegExp(`accepted \\(${CURRENT_DISCLAIMER_VERSION}\\)`, 'i'))).not.toBeInTheDocument();
 });
 
 test('keeps history tied to the completed analysis instead of the current input field', async () => {

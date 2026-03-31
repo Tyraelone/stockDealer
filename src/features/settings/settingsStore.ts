@@ -7,11 +7,11 @@ export interface SettingsState {
 
 export interface SettingsStore extends SettingsState {
   hydrate(): SettingsState;
-  setEnhancementMode(value: boolean): void;
-  acceptDisclaimer(version: string): void;
+  setEnhancementMode(value: boolean): SettingsState;
+  acceptDisclaimer(version: string): SettingsState;
 }
 
-const SETTINGS_STORAGE_KEY = 'stockdealer.settings';
+export const SETTINGS_STORAGE_KEY = 'stockdealer.settings';
 export const CURRENT_DISCLAIMER_VERSION = 'v1';
 
 const DEFAULT_SETTINGS: SettingsState = {
@@ -37,21 +37,31 @@ export function createSettingsStore(storage: Storage): SettingsStore {
     setEnhancementMode(value) {
       state = { ...state, enhancementMode: value };
       localStore.save(state);
+      return state;
     },
     acceptDisclaimer(version) {
       state = { ...state, acceptedDisclaimerVersion: version };
       localStore.save(state);
+      return state;
     },
   };
 }
 
-function hydrateSettings(state: SettingsState | null): SettingsState {
-  if (!state) {
+function hydrateSettings(state: unknown): SettingsState {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) {
     return DEFAULT_SETTINGS;
   }
 
+  const candidate = state as Record<string, unknown>;
+
   return {
-    enhancementMode: Boolean(state.enhancementMode),
-    acceptedDisclaimerVersion: state.acceptedDisclaimerVersion ?? null,
+    enhancementMode:
+      typeof candidate.enhancementMode === 'boolean'
+        ? candidate.enhancementMode
+        : DEFAULT_SETTINGS.enhancementMode,
+    acceptedDisclaimerVersion:
+      typeof candidate.acceptedDisclaimerVersion === 'string'
+        ? candidate.acceptedDisclaimerVersion
+        : DEFAULT_SETTINGS.acceptedDisclaimerVersion,
   };
 }

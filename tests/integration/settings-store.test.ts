@@ -1,4 +1,7 @@
-import { createSettingsStore } from '../../src/features/settings/settingsStore';
+import {
+  createSettingsStore,
+  CURRENT_DISCLAIMER_VERSION,
+} from '../../src/features/settings/settingsStore';
 
 function createFakeStorage(): Storage {
   const store = new Map<string, string>();
@@ -36,4 +39,49 @@ test('persists enhancement mode and disclaimer acceptance', () => {
 
   expect(reloaded.enhancementMode).toBe(true);
   expect(reloaded.acceptedDisclaimerVersion).toBe('v1');
+});
+
+test('rejects corrupted persisted settings values during hydration', () => {
+  const fakeStorage = createFakeStorage();
+
+  fakeStorage.setItem(
+    'stockdealer.settings',
+    JSON.stringify({
+      enhancementMode: 'false',
+      acceptedDisclaimerVersion: 42,
+    }),
+  );
+
+  const store = createSettingsStore(fakeStorage);
+
+  expect(store.enhancementMode).toBe(false);
+  expect(store.acceptedDisclaimerVersion).toBe(null);
+});
+
+test('keeps in-memory settings state when persistence fails softly', () => {
+  const throwingStorage: Storage = {
+    get length() {
+      return 0;
+    },
+    clear() {},
+    getItem() {
+      return null;
+    },
+    key() {
+      return null;
+    },
+    removeItem() {},
+    setItem() {
+      throw new Error('storage unavailable');
+    },
+  };
+
+  const store = createSettingsStore(throwingStorage);
+  const updated = store.setEnhancementMode(true);
+  const accepted = store.acceptDisclaimer(CURRENT_DISCLAIMER_VERSION);
+
+  expect(updated.enhancementMode).toBe(true);
+  expect(store.enhancementMode).toBe(true);
+  expect(accepted.acceptedDisclaimerVersion).toBe(CURRENT_DISCLAIMER_VERSION);
+  expect(store.acceptedDisclaimerVersion).toBe(CURRENT_DISCLAIMER_VERSION);
 });

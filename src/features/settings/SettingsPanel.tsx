@@ -1,6 +1,7 @@
 export interface SettingsPanelProps {
   enhancementMode: boolean;
   acceptedDisclaimerVersion: string | null;
+  currentDisclaimerVersion: string;
   onEnhancementModeChange: (value: boolean) => void;
   onAcceptDisclaimer: () => void;
 }
@@ -8,9 +9,13 @@ export interface SettingsPanelProps {
 export function SettingsPanel({
   enhancementMode,
   acceptedDisclaimerVersion,
+  currentDisclaimerVersion,
   onEnhancementModeChange,
   onAcceptDisclaimer,
 }: SettingsPanelProps) {
+  const isCurrentDisclaimerAccepted =
+    acceptedDisclaimerVersion === currentDisclaimerVersion;
+
   return (
     <section aria-label="settings">
       <h2>Settings</h2>
@@ -25,7 +30,7 @@ export function SettingsPanel({
       </label>
       <p>
         Disclaimer status:{' '}
-        {acceptedDisclaimerVersion ? `Accepted (${acceptedDisclaimerVersion})` : 'Pending'}
+        {isCurrentDisclaimerAccepted ? `Accepted (${currentDisclaimerVersion})` : 'Pending'}
       </p>
       <button type="button" onClick={onAcceptDisclaimer}>
         Accept current disclaimer

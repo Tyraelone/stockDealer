@@ -55,13 +55,11 @@ export default function App() {
   }
 
   function handleEnhancementModeChange(value: boolean) {
-    settingsStore.setEnhancementMode(value);
-    setSettings(settingsStore.hydrate());
+    setSettings(settingsStore.setEnhancementMode(value));
   }
 
   function handleAcceptDisclaimer() {
-    settingsStore.acceptDisclaimer(CURRENT_DISCLAIMER_VERSION);
-    setSettings(settingsStore.hydrate());
+    setSettings(settingsStore.acceptDisclaimer(CURRENT_DISCLAIMER_VERSION));
   }
 
   return (
@@ -89,6 +87,7 @@ export default function App() {
       <SettingsPanel
         enhancementMode={settings.enhancementMode}
         acceptedDisclaimerVersion={settings.acceptedDisclaimerVersion}
+        currentDisclaimerVersion={CURRENT_DISCLAIMER_VERSION}
         onEnhancementModeChange={handleEnhancementModeChange}
         onAcceptDisclaimer={handleAcceptDisclaimer}
       />
