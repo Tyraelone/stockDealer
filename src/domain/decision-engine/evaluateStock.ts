@@ -8,9 +8,10 @@ import type {
 } from './types';
 
 export function evaluateStock(input: StockDecisionInput): StockDecisionResult {
-  const trend = evaluateTrend(input.closes);
-  const volume = evaluateVolume(input.volumes);
-  const risk = evaluateRisk(input.closes, input.eventRisk);
+  const snapshot = buildSnapshot(input.closes, input.volumes);
+  const trend = evaluateTrend(snapshot);
+  const volume = evaluateVolume(snapshot);
+  const risk = evaluateRisk(snapshot, input.eventRisk);
 
   const action = determineAction(trend, volume, risk);
   const confidence = determineConfidence(action, trend, volume, risk, input.eventRisk);
@@ -33,15 +34,13 @@ export function evaluateStock(input: StockDecisionInput): StockDecisionResult {
   };
 }
 
-function evaluateTrend(closes: number[]): TrendSignal {
-  const usableCloses = sanitizePositiveNumbers(closes);
-
-  if (usableCloses.length < 2) {
+function evaluateTrend(snapshot: SanitizedSnapshot): TrendSignal {
+  if (snapshot.invalidRowCount > 0 || snapshot.closes.length < 2) {
     return 'mixed';
   }
 
-  const first = usableCloses[0];
-  const last = usableCloses[usableCloses.length - 1];
+  const first = snapshot.closes[0];
+  const last = snapshot.closes[snapshot.closes.length - 1];
   const change = (last - first) / first;
 
   if (change >= 0.05) {
@@ -55,15 +54,13 @@ function evaluateTrend(closes: number[]): TrendSignal {
   return 'mixed';
 }
 
-function evaluateVolume(volumes: number[]): VolumeSignal {
-  const usableVolumes = sanitizePositiveNumbers(volumes);
-
-  if (usableVolumes.length < 2) {
+function evaluateVolume(snapshot: SanitizedSnapshot): VolumeSignal {
+  if (snapshot.invalidRowCount > 0 || snapshot.volumes.length < 2) {
     return 'neutral';
   }
 
-  const first = usableVolumes[0];
-  const last = usableVolumes[usableVolumes.length - 1];
+  const first = snapshot.volumes[0];
+  const last = snapshot.volumes[snapshot.volumes.length - 1];
   const change = (last - first) / first;
 
   if (change >= 0.1) {
@@ -77,19 +74,17 @@ function evaluateVolume(volumes: number[]): VolumeSignal {
   return 'neutral';
 }
 
-function evaluateRisk(closes: number[], eventRisk: EventRiskSignal): RiskSignal {
+function evaluateRisk(snapshot: SanitizedSnapshot, eventRisk: EventRiskSignal): RiskSignal {
   if (eventRisk === 'negative') {
     return 'high';
   }
 
-  const usableCloses = sanitizePositiveNumbers(closes);
-
-  if (usableCloses.length < 2) {
+  if (snapshot.invalidRowCount > 0 || snapshot.closes.length < 2) {
     return 'elevated';
   }
 
-  const max = Math.max(...usableCloses);
-  const min = Math.min(...usableCloses);
+  const max = Math.max(...snapshot.closes);
+  const min = Math.min(...snapshot.closes);
   const spread = (max - min) / min;
 
   if (spread >= 0.2) {
@@ -242,6 +237,37 @@ function clampConfidence(value: number) {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
-function sanitizePositiveNumbers(values: number[]) {
-  return values.filter((value) => Number.isFinite(value) && value > 0);
+function buildSnapshot(closes: number[], volumes: number[]): SanitizedSnapshot {
+  const length = Math.min(closes.length, volumes.length);
+  const usableCloses: number[] = [];
+  const usableVolumes: number[] = [];
+  let invalidRowCount = 0;
+
+  for (let index = 0; index < length; index += 1) {
+    const close = closes[index];
+    const volume = volumes[index];
+
+    if (isPositiveFiniteNumber(close) && isPositiveFiniteNumber(volume)) {
+      usableCloses.push(close);
+      usableVolumes.push(volume);
+    } else {
+      invalidRowCount += 1;
+    }
+  }
+
+  return {
+    closes: usableCloses,
+    volumes: usableVolumes,
+    invalidRowCount,
+  };
+}
+
+function isPositiveFiniteNumber(value: number) {
+  return Number.isFinite(value) && value > 0;
+}
+
+interface SanitizedSnapshot {
+  closes: number[];
+  volumes: number[];
+  invalidRowCount: number;
 }

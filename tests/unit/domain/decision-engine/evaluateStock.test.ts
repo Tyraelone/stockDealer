@@ -80,6 +80,19 @@ test('degrades safely when numeric inputs are invalid', () => {
   expect(result.signals.risk).toBe('elevated');
 });
 
+test('degrades safely when the snapshot has partially invalid paired rows', () => {
+  const result = evaluateStock({
+    closes: [10, Number.NaN, 11],
+    volumes: [1000, 1200, Number.NaN],
+    eventRisk: 'none',
+  });
+
+  expect(result.action).toBe('watch');
+  expect(result.signals.trend).toBe('mixed');
+  expect(result.signals.volume).toBe('neutral');
+  expect(result.signals.risk).toBe('elevated');
+});
+
 test('fills key output fields', () => {
   const result = evaluateStock({
     closes: [10, 10.6, 10.9, 11.2],
