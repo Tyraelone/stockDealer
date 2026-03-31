@@ -1,0 +1,218 @@
+import type {
+  EventRiskSignal,
+  StockDecisionInput,
+  StockDecisionResult,
+  TrendSignal,
+  VolumeSignal,
+  RiskSignal,
+} from './types';
+
+export function evaluateStock(input: StockDecisionInput): StockDecisionResult {
+  const trend = evaluateTrend(input.closes);
+  const volume = evaluateVolume(input.volumes);
+  const risk = evaluateRisk(input.closes, input.eventRisk);
+
+  const action = determineAction(trend, volume, risk);
+  const confidence = determineConfidence(action, trend, volume, risk, input.eventRisk);
+  const reasons = buildReasons(trend, volume, risk, input.eventRisk);
+  const risks = buildRisks(risk, input.eventRisk);
+  const waitCondition = buildWaitCondition(action, trend, volume, risk);
+
+  return {
+    action,
+    confidence,
+    signals: {
+      trend,
+      volume,
+      risk,
+      event: input.eventRisk,
+    },
+    reasons,
+    risks,
+    waitCondition,
+  };
+}
+
+function evaluateTrend(closes: number[]): TrendSignal {
+  if (closes.length < 2) {
+    return 'mixed';
+  }
+
+  const first = closes[0];
+  const last = closes[closes.length - 1];
+  const change = (last - first) / first;
+
+  if (change >= 0.05) {
+    return 'positive';
+  }
+
+  if (change <= -0.05) {
+    return 'negative';
+  }
+
+  return 'mixed';
+}
+
+function evaluateVolume(volumes: number[]): VolumeSignal {
+  if (volumes.length < 2) {
+    return 'neutral';
+  }
+
+  const first = volumes[0];
+  const last = volumes[volumes.length - 1];
+  const change = (last - first) / first;
+
+  if (change >= 0.1) {
+    return 'supportive';
+  }
+
+  if (change <= -0.1) {
+    return 'weak';
+  }
+
+  return 'neutral';
+}
+
+function evaluateRisk(closes: number[], eventRisk: EventRiskSignal): RiskSignal {
+  if (eventRisk === 'negative') {
+    return 'high';
+  }
+
+  if (eventRisk === 'positive') {
+    return 'low';
+  }
+
+  if (closes.length < 2) {
+    return 'elevated';
+  }
+
+  const max = Math.max(...closes);
+  const min = Math.min(...closes);
+  const spread = (max - min) / min;
+
+  if (spread >= 0.2) {
+    return 'high';
+  }
+
+  if (spread >= 0.12) {
+    return 'elevated';
+  }
+
+  return 'low';
+}
+
+function determineAction(trend: TrendSignal, volume: VolumeSignal, risk: RiskSignal) {
+  if (risk === 'high') {
+    return 'avoid';
+  }
+
+  if (trend === 'positive' && volume === 'supportive' && risk === 'low') {
+    return 'buy';
+  }
+
+  return 'watch';
+}
+
+function determineConfidence(
+  action: StockDecisionResult['action'],
+  trend: TrendSignal,
+  volume: VolumeSignal,
+  risk: RiskSignal,
+  eventRisk: EventRiskSignal,
+) {
+  if (action === 'avoid') {
+    return risk === 'high' ? 92 : 78;
+  }
+
+  if (action === 'buy') {
+    return 84;
+  }
+
+  let confidence = 62;
+  if (trend === 'positive') confidence += 6;
+  if (volume === 'supportive') confidence += 4;
+  if (risk === 'elevated') confidence -= 8;
+  if (risk === 'high') confidence -= 20;
+  if (eventRisk === 'positive') confidence += 2;
+  if (eventRisk === 'negative') confidence -= 12;
+
+  return clampConfidence(confidence);
+}
+
+function buildReasons(
+  trend: TrendSignal,
+  volume: VolumeSignal,
+  risk: RiskSignal,
+  eventRisk: EventRiskSignal,
+) {
+  const reasons: string[] = [];
+
+  if (trend === 'positive') {
+    reasons.push('Price trend is still pointing up.');
+  } else if (trend === 'mixed') {
+    reasons.push('Price trend is not strong enough yet.');
+  } else {
+    reasons.push('Price trend is still weak.');
+  }
+
+  if (volume === 'supportive') {
+    reasons.push('Volume is confirming the move.');
+  } else if (volume === 'neutral') {
+    reasons.push('Volume is not confirming the move yet.');
+  } else {
+    reasons.push('Volume is fading.');
+  }
+
+  if (eventRisk === 'positive') {
+    reasons.push('Event risk is currently supportive.');
+  }
+
+  if (risk === 'elevated') {
+    reasons.push('The setup is still too volatile to trust fully.');
+  }
+
+  return reasons.slice(0, 3);
+}
+
+function buildRisks(risk: RiskSignal, eventRisk: EventRiskSignal) {
+  const risks: string[] = [];
+
+  if (risk === 'high') {
+    risks.push('Price swings are still too large.');
+  } else if (risk === 'elevated') {
+    risks.push('Volatility is elevated.');
+  } else {
+    risks.push('The move may stall without fresh confirmation.');
+  }
+
+  if (eventRisk === 'negative') {
+    risks.push('Negative event risk can override the setup.');
+  }
+
+  return risks.slice(0, 2);
+}
+
+function buildWaitCondition(
+  action: StockDecisionResult['action'],
+  trend: TrendSignal,
+  volume: VolumeSignal,
+  risk: RiskSignal,
+) {
+  if (action === 'buy') {
+    return 'Wait for a pullback that keeps trend and volume intact.';
+  }
+
+  if (risk === 'high') {
+    return 'Wait for volatility to cool down and for risk to normalize.';
+  }
+
+  if (trend === 'mixed' || volume === 'neutral') {
+    return 'Wait for stronger volume confirmation.';
+  }
+
+  return 'Wait for a cleaner setup before acting.';
+}
+
+function clampConfidence(value: number) {
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
