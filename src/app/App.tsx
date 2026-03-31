@@ -79,6 +79,7 @@ export default function App() {
         <AnalysisResultCard
           action={result.analysis.action}
           confidence={result.analysis.confidence}
+          sourceMode={result.analysis.sourceMode}
           reasons={result.display.reasonLines}
           risks={result.display.riskLines}
           waitCondition={result.display.waitLine}

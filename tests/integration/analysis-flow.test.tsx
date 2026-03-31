@@ -64,6 +64,7 @@ test('analyzes a stock and renders a local result card', async () => {
   expect(screen.getByRole('heading', { name: /reasons/i })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /risks/i })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /wait condition/i })).toBeInTheDocument();
+  expect(screen.getByText(/explanation source: local template/i)).toBeInTheDocument();
   expect(screen.getByText(/for decision support only/i)).toBeInTheDocument();
 });
 
@@ -151,6 +152,28 @@ test('only uses remote explanation enhancement when enhancement mode is enabled'
   await user.click(screen.getByRole('button', { name: /analyze/i }));
 
   expect(await screen.findByText(/enhanced reason from remote explainer/i)).toBeInTheDocument();
+  expect(screen.getByText(/explanation source: remote enhanced/i)).toBeInTheDocument();
+  expect(enhanceSpy).toHaveBeenCalledTimes(1);
+});
+
+test('shows visible local fallback when enhancement mode is enabled but remote enhancement is rejected', async () => {
+  const user = userEvent.setup();
+  const enhanceSpy = vi.fn(async ({ localAnalysis, localDisplay }) => ({
+    sourceMode: 'local_template' as const,
+    display: localDisplay,
+    analysis: localAnalysis,
+  }));
+  enhanceExplanationImpl = enhanceSpy;
+
+  render(<App />);
+
+  await user.click(screen.getByRole('checkbox', { name: /enable enhanced explanations/i }));
+  await user.type(screen.getByLabelText(/stock code/i), '600519');
+  await user.click(screen.getByRole('button', { name: /analyze/i }));
+
+  expect(await screen.findByRole('heading', { name: /analysis result/i })).toBeInTheDocument();
+  expect(screen.getByText(/explanation source: local template/i)).toBeInTheDocument();
+  expect(screen.queryByText(/explanation source: remote enhanced/i)).not.toBeInTheDocument();
   expect(enhanceSpy).toHaveBeenCalledTimes(1);
 });
 

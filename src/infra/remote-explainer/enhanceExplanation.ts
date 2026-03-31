@@ -56,8 +56,12 @@ export async function enhanceExplanation({
     const parsed = remoteEnhancementSchema.parse(remotePayload);
 
     if (
-      parsed.reasonLines.length > localDisplay.reasonLines.length ||
-      !hasConsistentReasoning(localAnalysis, parsed.reasonLines)
+      parsed.reasonLines.length !== localDisplay.reasonLines.length ||
+      !hasConsistentReasoning(
+        localAnalysis,
+        localDisplay.reasonLines,
+        parsed.reasonLines,
+      )
     ) {
       return {
         analysis: localAnalysis,
@@ -90,8 +94,18 @@ export async function enhanceExplanation({
 
 function hasConsistentReasoning(
   localAnalysis: AnalysisResult,
+  localReasonLines: string[],
   remoteReasonLines: string[],
 ) {
+  if (
+    localReasonLines.length !== remoteReasonLines.length ||
+    !localReasonLines.every((localLine, index) =>
+      isConstrainedParaphrase(localLine, remoteReasonLines[index]),
+    )
+  ) {
+    return false;
+  }
+
   const normalizedReasons = remoteReasonLines.map((line) => line.toLowerCase());
   const suggestsImmediateBuy = normalizedReasons.some((line) =>
     /\b(buy|enter|bullish|ready to buy|strong buy)\b/.test(line),
@@ -120,4 +134,68 @@ function hasConsistentReasoning(
   }
 
   return true;
+}
+
+const STOP_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'are',
+  'as',
+  'at',
+  'be',
+  'before',
+  'for',
+  'from',
+  'in',
+  'into',
+  'is',
+  'it',
+  'its',
+  'now',
+  'of',
+  'on',
+  'or',
+  'so',
+  'still',
+  'than',
+  'that',
+  'the',
+  'their',
+  'this',
+  'to',
+  'until',
+  'up',
+  'yet',
+]);
+
+function isConstrainedParaphrase(localLine: string, remoteLine: string) {
+  const localKeywords = extractKeywords(localLine);
+  const remoteKeywords = extractKeywords(remoteLine);
+
+  if (localKeywords.length === 0 || remoteKeywords.length === 0) {
+    return normalizeLine(localLine) === normalizeLine(remoteLine);
+  }
+
+  const localKeywordSet = new Set(localKeywords);
+  const remoteKeywordSet = new Set(remoteKeywords);
+  const sharedKeywords = [...remoteKeywordSet].filter((token) => localKeywordSet.has(token));
+  const addedKeywords = [...remoteKeywordSet].filter((token) => !localKeywordSet.has(token));
+  const minimumSharedKeywords = Math.min(2, localKeywordSet.size);
+
+  return (
+    sharedKeywords.length >= minimumSharedKeywords &&
+    remoteKeywordSet.size <= localKeywordSet.size + 2 &&
+    addedKeywords.length <= sharedKeywords.length + 2
+  );
+}
+
+function extractKeywords(line: string) {
+  return normalizeLine(line)
+    .split(' ')
+    .filter((token) => token.length >= 4 && !STOP_WORDS.has(token));
+}
+
+function normalizeLine(line: string) {
+  return line.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 }

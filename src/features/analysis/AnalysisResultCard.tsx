@@ -1,6 +1,7 @@
 export interface AnalysisResultCardProps {
   action: string;
   confidence: number;
+  sourceMode: 'local_template' | 'remote_enhanced';
   reasons: string[];
   risks: string[];
   waitCondition: string;
@@ -10,6 +11,7 @@ export interface AnalysisResultCardProps {
 export function AnalysisResultCard({
   action,
   confidence,
+  sourceMode,
   reasons,
   risks,
   waitCondition,
@@ -20,6 +22,7 @@ export function AnalysisResultCard({
       <h2>Analysis result</h2>
       <p>Current action: {action}</p>
       <p>Confidence: {confidence}/100</p>
+      <p>Explanation source: {formatSourceMode(sourceMode)}</p>
 
       <section>
         <h3>Reasons</h3>
@@ -47,4 +50,8 @@ export function AnalysisResultCard({
       <p>{disclaimer}</p>
     </section>
   );
+}
+
+function formatSourceMode(sourceMode: AnalysisResultCardProps['sourceMode']) {
+  return sourceMode === 'remote_enhanced' ? 'Remote enhanced' : 'Local template';
 }
