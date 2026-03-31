@@ -22,8 +22,15 @@ export function useAnalyzeStock() {
   async function analyzeStock(ticker: string) {
     setError(null);
 
+    const normalizedTicker = ticker.trim();
+    if (!normalizedTicker) {
+      setError('Enter a stock code before analyzing.');
+      setResult(null);
+      return;
+    }
+
     try {
-      const snapshot = await loadLocalSnapshot(ticker);
+      const snapshot = await loadLocalSnapshot(normalizedTicker);
       const decision = evaluateStock({
         closes: snapshot.closes,
         volumes: snapshot.volumes,

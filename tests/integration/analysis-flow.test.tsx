@@ -22,3 +22,13 @@ test('analyzes a stock and renders a local result card', async () => {
   expect(screen.getByText(/price trend/i)).toBeInTheDocument();
   expect(screen.getByText(/wait for/i)).toBeInTheDocument();
 });
+
+test('shows a validation error for a blank ticker before snapshot loading', async () => {
+  const user = userEvent.setup();
+
+  render(<App />);
+
+  await user.click(screen.getByRole('button', { name: /analyze/i }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(/enter a stock code/i);
+});
