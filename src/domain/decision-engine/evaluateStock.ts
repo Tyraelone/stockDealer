@@ -238,7 +238,15 @@ function clampConfidence(value: number) {
 }
 
 function buildSnapshot(closes: number[], volumes: number[]): SanitizedSnapshot {
-  const length = Math.min(closes.length, volumes.length);
+  if (closes.length !== volumes.length) {
+    return {
+      closes: [],
+      volumes: [],
+      invalidRowCount: Math.max(closes.length, volumes.length) || 1,
+    };
+  }
+
+  const length = closes.length;
   const usableCloses: number[] = [];
   const usableVolumes: number[] = [];
   let invalidRowCount = 0;

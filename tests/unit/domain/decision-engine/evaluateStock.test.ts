@@ -93,6 +93,19 @@ test('degrades safely when the snapshot has partially invalid paired rows', () =
   expect(result.signals.risk).toBe('elevated');
 });
 
+test('degrades safely when closes and volumes lengths mismatch', () => {
+  const result = evaluateStock({
+    closes: [10, 10.5, 11],
+    volumes: [1000, 1200],
+    eventRisk: 'none',
+  });
+
+  expect(result.action).toBe('watch');
+  expect(result.signals.trend).toBe('mixed');
+  expect(result.signals.volume).toBe('neutral');
+  expect(result.signals.risk).toBe('elevated');
+});
+
 test('fills key output fields', () => {
   const result = evaluateStock({
     closes: [10, 10.6, 10.9, 11.2],
