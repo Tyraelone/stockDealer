@@ -55,7 +55,10 @@ export async function enhanceExplanation({
     });
     const parsed = remoteEnhancementSchema.parse(remotePayload);
 
-    if (parsed.reasonLines.length > localDisplay.reasonLines.length) {
+    if (
+      parsed.reasonLines.length > localDisplay.reasonLines.length ||
+      !hasConsistentReasoning(localAnalysis, parsed.reasonLines)
+    ) {
       return {
         analysis: localAnalysis,
         display: localDisplay,
@@ -83,4 +86,31 @@ export async function enhanceExplanation({
       sourceMode: 'local_template',
     };
   }
+}
+
+function hasConsistentReasoning(
+  localAnalysis: AnalysisResult,
+  remoteReasonLines: string[],
+) {
+  const normalizedReasons = remoteReasonLines.map((line) => line.toLowerCase());
+  const suggestsImmediateBuy = normalizedReasons.some((line) =>
+    /\b(buy|enter|bullish|ready to buy|strong buy)\b/.test(line),
+  );
+  const suggestsLowRisk = normalizedReasons.some((line) =>
+    /\b(low risk|safe setup|risk is low)\b/.test(line),
+  );
+
+  if (localAnalysis.action !== 'buy' && suggestsImmediateBuy) {
+    return false;
+  }
+
+  if (
+    (localAnalysis.action === 'watch' || localAnalysis.action === 'avoid') &&
+    (localAnalysis.signals.risk !== 'low' || localAnalysis.signals.trend !== 'positive') &&
+    suggestsLowRisk
+  ) {
+    return false;
+  }
+
+  return true;
 }

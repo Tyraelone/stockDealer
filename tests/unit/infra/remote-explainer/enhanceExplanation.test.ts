@@ -58,3 +58,17 @@ test('falls back to the local template when the remote payload is invalid', asyn
   expect(result.sourceMode).toBe('local_template');
   expect(result.display).toEqual(localDisplay);
 });
+
+test('falls back to the local template when rewritten reasons contradict the local rationale', async () => {
+  const result = await enhanceExplanation({
+    localAnalysis,
+    localDisplay,
+    fetcher: async () => ({
+      reasonLines: ['This setup looks ready to buy right now.'],
+    }),
+  });
+
+  expect(result.sourceMode).toBe('local_template');
+  expect(result.analysis).toEqual(localAnalysis);
+  expect(result.display).toEqual(localDisplay);
+});
