@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import App from '../../src/app/App';
 
 test('renders the stock analysis shell', () => {
@@ -6,4 +7,18 @@ test('renders the stock analysis shell', () => {
 
   expect(screen.getByRole('heading', { name: /stockdealer/i })).toBeInTheDocument();
   expect(screen.getByText(/analyze one a-share stock/i)).toBeInTheDocument();
+});
+
+test('analyzes a stock and renders a local result card', async () => {
+  const user = userEvent.setup();
+
+  render(<App />);
+
+  await user.type(screen.getByLabelText(/stock code/i), '600519');
+  await user.click(screen.getByRole('button', { name: /analyze/i }));
+
+  expect(await screen.findByText(/current action:/i)).toBeInTheDocument();
+  expect(screen.getByText(/confidence:/i)).toBeInTheDocument();
+  expect(screen.getByText(/price trend/i)).toBeInTheDocument();
+  expect(screen.getByText(/wait for/i)).toBeInTheDocument();
 });
