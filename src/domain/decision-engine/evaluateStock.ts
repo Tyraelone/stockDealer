@@ -14,7 +14,7 @@ export function evaluateStock(input: StockDecisionInput): StockDecisionResult {
 
   const action = determineAction(trend, volume, risk);
   const confidence = determineConfidence(action, trend, volume, risk, input.eventRisk);
-  const reasons = buildReasons(trend, volume, risk, input.eventRisk);
+  const reasons = buildReasons(action, trend, volume, risk, input.eventRisk);
   const risks = buildRisks(risk, input.eventRisk);
   const waitCondition = buildWaitCondition(action, trend, volume, risk);
 
@@ -34,12 +34,14 @@ export function evaluateStock(input: StockDecisionInput): StockDecisionResult {
 }
 
 function evaluateTrend(closes: number[]): TrendSignal {
-  if (closes.length < 2) {
+  const usableCloses = sanitizePositiveNumbers(closes);
+
+  if (usableCloses.length < 2) {
     return 'mixed';
   }
 
-  const first = closes[0];
-  const last = closes[closes.length - 1];
+  const first = usableCloses[0];
+  const last = usableCloses[usableCloses.length - 1];
   const change = (last - first) / first;
 
   if (change >= 0.05) {
@@ -54,12 +56,14 @@ function evaluateTrend(closes: number[]): TrendSignal {
 }
 
 function evaluateVolume(volumes: number[]): VolumeSignal {
-  if (volumes.length < 2) {
+  const usableVolumes = sanitizePositiveNumbers(volumes);
+
+  if (usableVolumes.length < 2) {
     return 'neutral';
   }
 
-  const first = volumes[0];
-  const last = volumes[volumes.length - 1];
+  const first = usableVolumes[0];
+  const last = usableVolumes[usableVolumes.length - 1];
   const change = (last - first) / first;
 
   if (change >= 0.1) {
@@ -78,16 +82,14 @@ function evaluateRisk(closes: number[], eventRisk: EventRiskSignal): RiskSignal 
     return 'high';
   }
 
-  if (eventRisk === 'positive') {
-    return 'low';
-  }
+  const usableCloses = sanitizePositiveNumbers(closes);
 
-  if (closes.length < 2) {
+  if (usableCloses.length < 2) {
     return 'elevated';
   }
 
-  const max = Math.max(...closes);
-  const min = Math.min(...closes);
+  const max = Math.max(...usableCloses);
+  const min = Math.min(...usableCloses);
   const spread = (max - min) / min;
 
   if (spread >= 0.2) {
@@ -140,12 +142,35 @@ function determineConfidence(
 }
 
 function buildReasons(
+  action: StockDecisionResult['action'],
   trend: TrendSignal,
   volume: VolumeSignal,
   risk: RiskSignal,
   eventRisk: EventRiskSignal,
 ) {
   const reasons: string[] = [];
+
+  if (action === 'avoid') {
+    if (risk === 'high') {
+      reasons.push('Price swings are still too large.');
+    } else if (risk === 'elevated') {
+      reasons.push('Volatility is elevated.');
+    } else {
+      reasons.push('The setup is still too fragile to trust.');
+    }
+
+    if (eventRisk === 'negative') {
+      reasons.push('Negative event risk can override the setup.');
+    }
+
+    if (trend === 'positive' || volume === 'supportive') {
+      reasons.push('Momentum is not enough to offset the risk.');
+    } else {
+      reasons.push('The move lacks enough confirmation.');
+    }
+
+    return reasons.slice(0, 3);
+  }
 
   if (trend === 'positive') {
     reasons.push('Price trend is still pointing up.');
@@ -215,4 +240,8 @@ function buildWaitCondition(
 
 function clampConfidence(value: number) {
   return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function sanitizePositiveNumbers(values: number[]) {
+  return values.filter((value) => Number.isFinite(value) && value > 0);
 }
