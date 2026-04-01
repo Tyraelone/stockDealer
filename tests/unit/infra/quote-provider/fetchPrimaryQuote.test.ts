@@ -134,6 +134,37 @@ describe('fetchPrimaryQuote', () => {
     await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/timestamp|malformed/i);
   });
 
+  test('rejects impossible bar clock values', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          code: '600519',
+          name: 'Kweichow Moutai',
+          market: 'SSE',
+          klines: ['2026-04-01 29:99:99,1711.20,1300'],
+        },
+      }),
+    );
+
+    await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/timestamp|malformed/i);
+  });
+
+  test('rejects malformed quoteTime metadata', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          code: '600519',
+          name: 'Kweichow Moutai',
+          market: 'SSE',
+          quoteTime: '2026-04-01T10:15:xx+08:00',
+          klines: ['2026-04-01 10:14:00,1711.20,1300'],
+        },
+      }),
+    );
+
+    await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/quoteTime|timestamp|malformed/i);
+  });
+
   test('rejects non-200 responses', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       createJsonResponse(

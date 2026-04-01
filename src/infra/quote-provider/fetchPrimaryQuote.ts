@@ -41,6 +41,17 @@ function isValidMarket(value: unknown): value is Exchange {
   return value === 'SSE' || value === 'SZSE';
 }
 
+function isValidClock(hours: string, minutes: string, seconds: string): boolean {
+  return (
+    Number(hours) >= 0 &&
+    Number(hours) <= 23 &&
+    Number(minutes) >= 0 &&
+    Number(minutes) <= 59 &&
+    Number(seconds) >= 0 &&
+    Number(seconds) <= 59
+  );
+}
+
 function toShanghaiTimestamp(value: string): string {
   const match = value.match(/^(\d{4}-\d{2}-\d{2})(?:[ T])(\d{2}):(\d{2})(?::(\d{2}))?$/);
 
@@ -50,7 +61,25 @@ function toShanghaiTimestamp(value: string): string {
 
   const [, datePart, hours, minutes, seconds = '00'] = match;
 
+  if (!isValidClock(hours, minutes, seconds)) {
+    throw new Error('Malformed primary quote bar timestamp.');
+  }
+
   return `${datePart}T${hours}:${minutes}:${seconds}+08:00`;
+}
+
+function validateQuoteTime(value: unknown): string | undefined {
+  if (!isString(value)) {
+    return undefined;
+  }
+
+  const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/);
+
+  if (!match || Number.isNaN(new Date(value).getTime())) {
+    throw new Error('Malformed primary quote metadata timestamp.');
+  }
+
+  return value;
 }
 
 function parseBar(entry: string): PrimaryQuoteBar {
@@ -147,6 +176,7 @@ export async function fetchPrimaryQuote(
   }
 
   const bars = klines.map(parseBar);
+  const validatedQuoteTime = validateQuoteTime(quoteTime);
 
   return {
     provider: 'primary',
@@ -155,7 +185,7 @@ export async function fetchPrimaryQuote(
     name,
     market,
     providerSymbol: normalizedTicker.providerSymbol,
-    ...(isString(quoteTime) ? { quoteTime } : {}),
+    ...(validatedQuoteTime ? { quoteTime: validatedQuoteTime } : {}),
     bars,
   };
 }

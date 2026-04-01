@@ -41,13 +41,39 @@ function isValidMarket(value: unknown): value is Exchange {
   return value === 'SSE' || value === 'SZSE';
 }
 
+function isValidClock(hours: string, minutes: string, seconds: string): boolean {
+  return (
+    Number(hours) >= 0 &&
+    Number(hours) <= 23 &&
+    Number(minutes) >= 0 &&
+    Number(minutes) <= 59 &&
+    Number(seconds) >= 0 &&
+    Number(seconds) <= 59
+  );
+}
+
 function parseTimeToken(datePart: string, token: string): string {
   if (/^\d{4}$/.test(token)) {
-    return `${datePart}T${token.slice(0, 2)}:${token.slice(2, 4)}:00+08:00`;
+    const hours = token.slice(0, 2);
+    const minutes = token.slice(2, 4);
+
+    if (!isValidClock(hours, minutes, '00')) {
+      throw new Error('Malformed fallback quote bar timestamp.');
+    }
+
+    return `${datePart}T${hours}:${minutes}:00+08:00`;
   }
 
   if (/^\d{6}$/.test(token)) {
-    return `${datePart}T${token.slice(0, 2)}:${token.slice(2, 4)}:${token.slice(4, 6)}+08:00`;
+    const hours = token.slice(0, 2);
+    const minutes = token.slice(2, 4);
+    const seconds = token.slice(4, 6);
+
+    if (!isValidClock(hours, minutes, seconds)) {
+      throw new Error('Malformed fallback quote bar timestamp.');
+    }
+
+    return `${datePart}T${hours}:${minutes}:${seconds}+08:00`;
   }
 
   const match = token.match(/^(\d{2}):(\d{2})(?::(\d{2}))?$/);
@@ -55,10 +81,28 @@ function parseTimeToken(datePart: string, token: string): string {
   if (match) {
     const [, hours, minutes, seconds = '00'] = match;
 
+    if (!isValidClock(hours, minutes, seconds)) {
+      throw new Error('Malformed fallback quote bar timestamp.');
+    }
+
     return `${datePart}T${hours}:${minutes}:${seconds}+08:00`;
   }
 
   throw new Error('Malformed fallback quote bar timestamp.');
+}
+
+function validateQuoteTime(value: unknown): string | undefined {
+  if (!isString(value)) {
+    return undefined;
+  }
+
+  const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/);
+
+  if (!match || Number.isNaN(new Date(value).getTime())) {
+    throw new Error('Malformed fallback quote metadata timestamp.');
+  }
+
+  return value;
 }
 
 function parseBar(entry: string, datePart: string): FallbackQuoteBar {
@@ -164,6 +208,7 @@ export async function fetchFallbackQuote(
   }
 
   const bars = rawBars.map((entry) => parseBar(entry, datePart));
+  const validatedQuoteTime = validateQuoteTime(quoteTime);
 
   return {
     provider: 'fallback',
@@ -172,7 +217,7 @@ export async function fetchFallbackQuote(
     name,
     market,
     providerSymbol: normalizedTicker.providerSymbol,
-    ...(isString(quoteTime) ? { quoteTime } : {}),
+    ...(validatedQuoteTime ? { quoteTime: validatedQuoteTime } : {}),
     bars,
   };
 }
