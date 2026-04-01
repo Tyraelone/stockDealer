@@ -1,0 +1,172 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
+
+import { fetchFallbackQuote } from '../../../../src/infra/quote-provider/fetchFallbackQuote';
+
+type MockResponse = {
+  ok: boolean;
+  status: number;
+  json: () => Promise<unknown>;
+};
+
+function createJsonResponse(body: unknown, status = 200): MockResponse {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('fetchFallbackQuote', () => {
+  test('parses a valid fallback payload', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          sh600519: {
+            name: 'Kweichow Moutai',
+            market: 'SSE',
+            quoteTime: '2026-04-01T10:15:00+08:00',
+            data: {
+              date: '2026-04-01',
+              data: ['0930 2070.00 2513', '0931 2075.00 3012'],
+            },
+          },
+        },
+      }),
+    );
+
+    await expect(fetchFallbackQuote('600519', fetchImpl)).resolves.toEqual({
+      provider: 'fallback',
+      sourceName: 'tencent',
+      ticker: '600519',
+      name: 'Kweichow Moutai',
+      market: 'SSE',
+      providerSymbol: 'sh600519',
+      quoteTime: '2026-04-01T10:15:00+08:00',
+      bars: [
+        {
+          time: '2026-04-01T09:30:00+08:00',
+          close: 2070,
+          volume: 2513,
+        },
+        {
+          time: '2026-04-01T09:31:00+08:00',
+          close: 2075,
+          volume: 3012,
+        },
+      ],
+    });
+  });
+
+  test('allows quoteTime to be absent when bar timestamps are usable', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          sh600519: {
+            name: 'Kweichow Moutai',
+            market: 'SSE',
+            data: {
+              date: '2026-04-01',
+              data: ['0931 2075.00 3012'],
+            },
+          },
+        },
+      }),
+    );
+
+    await expect(fetchFallbackQuote('600519', fetchImpl)).resolves.toMatchObject({
+      provider: 'fallback',
+      sourceName: 'tencent',
+      ticker: '600519',
+      providerSymbol: 'sh600519',
+      bars: [
+        {
+          time: '2026-04-01T09:31:00+08:00',
+          close: 2075,
+          volume: 3012,
+        },
+      ],
+    });
+  });
+
+  test('rejects malformed bars', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          sh600519: {
+            name: 'Kweichow Moutai',
+            market: 'SSE',
+            data: {
+              date: '2026-04-01',
+              data: ['0931 not-a-number 3012'],
+            },
+          },
+        },
+      }),
+    );
+
+    await expect(fetchFallbackQuote('600519', fetchImpl)).rejects.toThrow(/bar|malformed|number/i);
+  });
+
+  test('rejects payloads whose ticker does not match the request', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          sz000001: {
+            name: 'Ping An Bank',
+            market: 'SZSE',
+            data: {
+              date: '2026-04-01',
+              data: ['0931 11.00 1300'],
+            },
+          },
+        },
+      }),
+    );
+
+    await expect(fetchFallbackQuote('600519', fetchImpl)).rejects.toThrow(/ticker/i);
+  });
+
+  test('rejects non-200 responses', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse(
+        {
+          data: {
+            sh600519: {
+              name: 'Kweichow Moutai',
+              market: 'SSE',
+              data: {
+                date: '2026-04-01',
+                data: ['0931 2075.00 3012'],
+              },
+            },
+          },
+        },
+        502,
+      ),
+    );
+
+    await expect(fetchFallbackQuote('600519', fetchImpl)).rejects.toThrow(/502|status/i);
+  });
+
+  test('rejects timeout failures from fetch', async () => {
+    vi.useFakeTimers();
+
+    const fetchImpl = vi.fn((_, init) =>
+      new Promise<never>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      }),
+    );
+
+    const promise = fetchFallbackQuote('600519', fetchImpl);
+    const assertion = expect(promise).rejects.toThrow(/timeout/i);
+    await vi.advanceTimersByTimeAsync(2001);
+
+    await assertion;
+  });
+});
