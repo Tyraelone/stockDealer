@@ -176,6 +176,20 @@ test('falls back to the local template when a rewrite flips a negated price-tren
   expect(result.display).toEqual(localDisplay);
 });
 
+test('falls back to the local template when a positive-trend reason is rewritten as holding up but still needing confirmation', async () => {
+  const result = await enhanceExplanation({
+    localAnalysis: localBuyAnalysis,
+    localDisplay: localBuyDisplay,
+    fetcher: async () => ({
+      reasonLines: ['Price trend is holding up but still needs confirmation.'],
+    }),
+  });
+
+  expect(result.sourceMode).toBe('local_template');
+  expect(result.analysis).toEqual(localBuyAnalysis);
+  expect(result.display).toEqual(localBuyDisplay);
+});
+
 test('falls back to the local template when a rewrite turns a mixed-trend reason into improving momentum', async () => {
   const result = await enhanceExplanation({
     localAnalysis,
