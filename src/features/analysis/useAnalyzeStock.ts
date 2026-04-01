@@ -3,7 +3,8 @@ import { useRef, useState } from 'react';
 import { evaluateStock } from '../../domain/decision-engine/evaluateStock';
 import { renderExplanation } from '../../domain/explanation-template/renderExplanation';
 import { analysisResultSchema, type AnalysisResult } from '../../domain/schemas/analysis';
-import { loadLocalSnapshot } from '../../infra/data-provider/loadLocalSnapshot';
+import { loadRealtimeSnapshot } from '../../infra/quote-provider/loadRealtimeSnapshot';
+import type { RealtimeSnapshot } from '../../infra/quote-provider/types';
 import { enhanceExplanation } from '../../infra/remote-explainer/enhanceExplanation';
 
 const LOCAL_DISCLAIMER = 'For decision support only.';
@@ -20,17 +21,23 @@ export interface LocalAnalysisResult {
   ticker: string;
   analysis: AnalysisResult;
   display: LocalAnalysisViewModel;
+  quote: {
+    sourceName: RealtimeSnapshot['sourceName'];
+    quoteTime: RealtimeSnapshot['quoteTime'];
+    usedFallback: RealtimeSnapshot['usedFallback'];
+    freshness: RealtimeSnapshot['freshness'];
+  };
 }
 
 export interface UseAnalyzeStockOptions {
-  loadSnapshot?: typeof loadLocalSnapshot;
+  loadSnapshot?: typeof loadRealtimeSnapshot;
   enhancementMode?: boolean;
   enhanceRemote?: typeof enhanceExplanation;
 }
 
 export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
   const {
-    loadSnapshot = loadLocalSnapshot,
+    loadSnapshot = loadRealtimeSnapshot,
     enhancementMode = false,
     enhanceRemote = enhanceExplanation,
   } = options;
@@ -107,6 +114,12 @@ export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
         ticker: normalizedTicker,
         analysis: enhanced.analysis,
         display: enhanced.display,
+        quote: {
+          sourceName: snapshot.sourceName,
+          quoteTime: snapshot.quoteTime,
+          usedFallback: snapshot.usedFallback,
+          freshness: snapshot.freshness,
+        },
       });
     } catch (caughtError) {
       if (requestId !== requestIdRef.current) {

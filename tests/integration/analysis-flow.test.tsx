@@ -2,26 +2,23 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, vi } from 'vitest';
 
-import type { LocalSnapshot } from '../../src/infra/data-provider/fixtures';
 import App from '../../src/app/App';
 import {
   CURRENT_DISCLAIMER_VERSION,
   SETTINGS_STORAGE_KEY,
 } from '../../src/features/settings/settingsStore';
+import type { RealtimeSnapshot } from '../../src/infra/quote-provider/types';
 import { resolveStorage } from '../../src/infra/storage/localStore';
 
-const providerModule = await vi.importActual<typeof import('../../src/infra/data-provider/loadLocalSnapshot')>(
-  '../../src/infra/data-provider/loadLocalSnapshot',
-);
 const remoteModule = await vi.importActual<typeof import('../../src/infra/remote-explainer/enhanceExplanation')>(
   '../../src/infra/remote-explainer/enhanceExplanation',
 );
 
-let loadSnapshotImpl: typeof providerModule.loadLocalSnapshot = providerModule.loadLocalSnapshot;
+let loadSnapshotImpl: (ticker: string) => Promise<RealtimeSnapshot>;
 let enhanceExplanationImpl: typeof remoteModule.enhanceExplanation = remoteModule.enhanceExplanation;
 
-vi.mock('../../src/infra/data-provider/loadLocalSnapshot', () => ({
-  loadLocalSnapshot: (ticker: string) => loadSnapshotImpl(ticker),
+vi.mock('../../src/infra/quote-provider/loadRealtimeSnapshot', () => ({
+  loadRealtimeSnapshot: (ticker: string) => loadSnapshotImpl(ticker),
 }));
 vi.mock('../../src/infra/remote-explainer/enhanceExplanation', () => ({
   enhanceExplanation: (options: Parameters<typeof remoteModule.enhanceExplanation>[0]) =>
@@ -38,10 +35,32 @@ function createDeferred<T>() {
 }
 
 beforeEach(() => {
-  loadSnapshotImpl = providerModule.loadLocalSnapshot;
+  loadSnapshotImpl = vi.fn(async (ticker: string) =>
+    createSnapshot({
+      ticker,
+      name: ticker === '000001' ? 'Ping An Bank' : 'Kweichow Moutai',
+      market: ticker === '000001' ? 'SZSE' : 'SSE',
+    }),
+  );
   enhanceExplanationImpl = remoteModule.enhanceExplanation;
   resolveStorage(globalThis.localStorage).clear();
 });
+
+function createSnapshot(overrides: Partial<RealtimeSnapshot> = {}): RealtimeSnapshot {
+  return {
+    ticker: '600519',
+    name: 'Kweichow Moutai',
+    market: 'SSE',
+    closes: [10, 10.2, 10.4, 10.7, 11],
+    volumes: [1000, 1050, 1150, 1300, 1500],
+    eventRisk: 'none',
+    quoteTime: '2026-04-01T10:15:00+08:00',
+    sourceName: 'eastmoney',
+    usedFallback: false,
+    freshness: 'active',
+    ...overrides,
+  };
+}
 
 test('renders the stock analysis shell', () => {
   render(<App />);
@@ -65,6 +84,10 @@ test('analyzes a stock and renders a local result card', async () => {
   expect(screen.getByRole('heading', { name: /risks/i })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /wait condition/i })).toBeInTheDocument();
   expect(screen.getByText(/explanation source: local template/i)).toBeInTheDocument();
+  expect(screen.getByText(/data source: eastmoney/i)).toBeInTheDocument();
+  expect(screen.getByText(/quote time: 2026-04-01T10:15:00\+08:00/i)).toBeInTheDocument();
+  expect(screen.queryByText(/fallback provider used/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/market session:/i)).not.toBeInTheDocument();
   expect(screen.getByText(/for decision support only/i)).toBeInTheDocument();
 });
 
@@ -197,14 +220,18 @@ test('keeps history tied to the completed analysis instead of the current input 
 
 test('disables submit and hides stale results while a new analysis is loading', async () => {
   const user = userEvent.setup();
-  const deferred = createDeferred<LocalSnapshot>();
+  const deferred = createDeferred<RealtimeSnapshot>();
 
   loadSnapshotImpl = vi.fn(async (ticker: string) => {
     if (ticker === '000001') {
       return deferred.promise;
     }
 
-    return providerModule.loadLocalSnapshot(ticker);
+    return createSnapshot({
+      ticker,
+      name: 'Kweichow Moutai',
+      market: 'SSE',
+    });
   });
 
   render(<App />);
@@ -223,15 +250,71 @@ test('disables submit and hides stale results while a new analysis is loading', 
   expect(screen.queryByRole('heading', { name: /analysis result/i })).not.toBeInTheDocument();
 
   deferred.resolve({
-    ticker: '000001',
-    name: 'Ping An Bank',
-    market: 'SZSE',
-    closes: [10, 10.2, 10.4, 10.7],
-    volumes: [1000, 1050, 1150, 1300],
-    eventRisk: 'none',
+    ...createSnapshot({
+      ticker: '000001',
+      name: 'Ping An Bank',
+      market: 'SZSE',
+    }),
   });
 
   expect(await screen.findByRole('heading', { name: /analysis result/i })).toBeInTheDocument();
   expect(screen.getByText(/current action:/i)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /analyze/i })).toBeEnabled();
+});
+
+test('uses the realtime loader module and clears stale success cards on loader failure', async () => {
+  const user = userEvent.setup();
+  const loadSpy = vi.fn(async (ticker: string) => {
+    if (ticker === '000001') {
+      throw new Error('Realtime quote unavailable from both providers.');
+    }
+
+    return createSnapshot({
+      ticker,
+      sourceName: 'tencent',
+      usedFallback: true,
+      quoteTime: '2026-04-01T11:29:00+08:00',
+      freshness: 'lunch_break',
+    });
+  });
+  loadSnapshotImpl = loadSpy;
+
+  render(<App />);
+
+  await user.type(screen.getByLabelText(/stock code/i), '600519');
+  await user.click(screen.getByRole('button', { name: /analyze/i }));
+
+  expect(await screen.findByRole('heading', { name: /analysis result/i })).toBeInTheDocument();
+  expect(loadSpy).toHaveBeenCalledWith('600519');
+
+  await user.clear(screen.getByLabelText(/stock code/i));
+  await user.type(screen.getByLabelText(/stock code/i), '000001');
+  await user.click(screen.getByRole('button', { name: /analyze/i }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(/realtime quote unavailable/i);
+  expect(screen.queryByRole('heading', { name: /analysis result/i })).not.toBeInTheDocument();
+});
+
+test('renders fallback and freshness metadata when the realtime quote uses a fallback provider', async () => {
+  const user = userEvent.setup();
+  loadSnapshotImpl = vi.fn(async (ticker: string) =>
+    createSnapshot({
+      ticker,
+      sourceName: 'tencent',
+      usedFallback: true,
+      quoteTime: '2026-04-01T11:29:00+08:00',
+      freshness: 'lunch_break',
+    }),
+  );
+
+  render(<App />);
+
+  await user.type(screen.getByLabelText(/stock code/i), '600519');
+  await user.click(screen.getByRole('button', { name: /analyze/i }));
+
+  expect(await screen.findByRole('heading', { name: /analysis result/i })).toBeInTheDocument();
+  expect(screen.getByText(/data source: tencent/i)).toBeInTheDocument();
+  expect(screen.getByText(/quote time: 2026-04-01T11:29:00\+08:00/i)).toBeInTheDocument();
+  expect(screen.getByText(/fallback provider used/i)).toBeInTheDocument();
+  expect(screen.getByText(/market session: lunch break/i)).toBeInTheDocument();
 });

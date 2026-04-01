@@ -80,6 +80,7 @@ export default function App() {
           action={result.analysis.action}
           confidence={result.analysis.confidence}
           sourceMode={result.analysis.sourceMode}
+          quote={result.quote}
           reasons={result.display.reasonLines}
           risks={result.display.riskLines}
           waitCondition={result.display.waitLine}
