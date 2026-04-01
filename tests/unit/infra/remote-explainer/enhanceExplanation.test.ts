@@ -161,3 +161,34 @@ test('falls back to the local template when a remote rewrite drifts away from th
   expect(result.analysis).toEqual(localMultiReasonAnalysis);
   expect(result.display).toEqual(localMultiReasonDisplay);
 });
+
+test('falls back to the local template when a rewrite flips a negated price-trend reason into a positive one', async () => {
+  const result = await enhanceExplanation({
+    localAnalysis,
+    localDisplay,
+    fetcher: async () => ({
+      reasonLines: ['Price trend is strong enough now.'],
+    }),
+  });
+
+  expect(result.sourceMode).toBe('local_template');
+  expect(result.analysis).toEqual(localAnalysis);
+  expect(result.display).toEqual(localDisplay);
+});
+
+test('falls back to the local template when a rewrite flips limited volume conviction into confirmation', async () => {
+  const result = await enhanceExplanation({
+    localAnalysis: localMultiReasonAnalysis,
+    localDisplay: localMultiReasonDisplay,
+    fetcher: async () => ({
+      reasonLines: [
+        'Price trend still needs cleaner confirmation before acting.',
+        'Volume now confirms the move with conviction.',
+      ],
+    }),
+  });
+
+  expect(result.sourceMode).toBe('local_template');
+  expect(result.analysis).toEqual(localMultiReasonAnalysis);
+  expect(result.display).toEqual(localMultiReasonDisplay);
+});

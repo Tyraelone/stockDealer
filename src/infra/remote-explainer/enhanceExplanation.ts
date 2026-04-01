@@ -170,6 +170,10 @@ const STOP_WORDS = new Set([
 ]);
 
 function isConstrainedParaphrase(localLine: string, remoteLine: string) {
+  if (!hasConsistentLinePolarity(localLine, remoteLine)) {
+    return false;
+  }
+
   const localKeywords = extractKeywords(localLine);
   const remoteKeywords = extractKeywords(remoteLine);
 
@@ -198,4 +202,69 @@ function extractKeywords(line: string) {
 
 function normalizeLine(line: string) {
   return line.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+const NEGATION_TERMS = ['not', 'no', 'without', 'lacks', 'lack'];
+const POSITIVE_SIGNAL_PATTERNS = [
+  /\bstrong enough\b/,
+  /\bconfirm(?:s|ed|ing)?\b/,
+  /\bsupportive\b/,
+  /\bready\b/,
+];
+const CAUTION_SIGNAL_PATTERNS = [
+  /\bnot strong enough\b/,
+  /\bneeds?\b/,
+  /\bneutral\b/,
+  /\blimited\b/,
+  /\bwait\b/,
+  /\bwithout\b/,
+];
+
+function hasConsistentLinePolarity(localLine: string, remoteLine: string) {
+  const localNormalized = normalizeLine(localLine);
+  const remoteNormalized = normalizeLine(remoteLine);
+  const localPolarity = detectLinePolarity(localNormalized);
+  const remotePolarity = detectLinePolarity(remoteNormalized);
+  const localIsPositive = localPolarity.positiveSignal && !localPolarity.cautionSignal;
+  const remoteIsPositive = remotePolarity.positiveSignal && !remotePolarity.cautionSignal;
+  const localIsCautious = localPolarity.cautionSignal;
+  const remoteIsCautious = remotePolarity.cautionSignal;
+
+  if (
+    localPolarity.negatedPositive &&
+    remotePolarity.positiveSignal &&
+    !remotePolarity.cautionSignal
+  ) {
+    return false;
+  }
+
+  if (
+    !localPolarity.positiveSignal &&
+    localPolarity.cautionSignal &&
+    remotePolarity.negatedPositive
+  ) {
+    return false;
+  }
+
+  if (localIsPositive && remoteIsCautious) {
+    return false;
+  }
+
+  if (localIsCautious && remoteIsPositive) {
+    return false;
+  }
+
+  return true;
+}
+
+function detectLinePolarity(line: string) {
+  const hasNegation = NEGATION_TERMS.some((term) => line.includes(term));
+  const positiveSignal = POSITIVE_SIGNAL_PATTERNS.some((pattern) => pattern.test(line));
+  const cautionSignal = CAUTION_SIGNAL_PATTERNS.some((pattern) => pattern.test(line));
+
+  return {
+    negatedPositive: hasNegation && positiveSignal,
+    positiveSignal,
+    cautionSignal,
+  };
 }
