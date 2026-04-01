@@ -285,7 +285,8 @@ Cover these cases:
 - rejects non-ascending timestamps
 - rejects invalid numeric values
 - rejects wrong returned ticker
-- sets `quoteTime` from the latest retained bar
+- prefers adapter-provided `quoteTime` when available
+- falls back to the latest retained bar time only when the provider lacks a usable quote timestamp
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -297,6 +298,7 @@ Expected: FAIL because the normalizer does not exist yet
 Implement provider-agnostic normalization that:
 - accepts raw adapter output plus the requested ticker
 - validates the exact 5-bar same-day contract
+- prefers adapter-provided `quoteTime` and falls back to the last retained bar only when needed
 - outputs a `RealtimeSnapshot` with `eventRisk: 'none'`
 
 - [ ] **Step 4: Run test to verify it passes**
