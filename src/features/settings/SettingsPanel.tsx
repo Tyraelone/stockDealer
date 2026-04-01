@@ -17,23 +17,23 @@ export function SettingsPanel({
     acceptedDisclaimerVersion === currentDisclaimerVersion;
 
   return (
-    <section aria-label="settings">
-      <h2>Settings</h2>
-      <label htmlFor="enhancement-mode">
+    <section className="settings-panel" aria-label="工作台设置">
+      <label className="toggle-row" htmlFor="enhancement-mode">
         <input
           id="enhancement-mode"
           type="checkbox"
           checked={enhancementMode}
           onChange={(event) => onEnhancementModeChange(event.target.checked)}
         />
-        Enable enhanced explanations
+        启用增强解释
       </label>
-      <p>
-        Disclaimer status:{' '}
-        {isCurrentDisclaimerAccepted ? `Accepted (${currentDisclaimerVersion})` : 'Pending'}
+      <p className="settings-copy">
+        风险提示确认状态：
+        {' '}
+        {isCurrentDisclaimerAccepted ? `已确认 (${currentDisclaimerVersion})` : '待确认'}
       </p>
-      <button type="button" onClick={onAcceptDisclaimer}>
-        Accept current disclaimer
+      <button className="secondary-button" type="button" onClick={onAcceptDisclaimer}>
+        确认当前风险提示
       </button>
     </section>
   );

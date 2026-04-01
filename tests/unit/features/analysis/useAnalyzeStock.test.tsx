@@ -103,7 +103,7 @@ test('failed realtime requests clear the visible result and show an error', asyn
   expect(screen.getByTestId('summary')).toHaveTextContent('');
   expect(screen.getByTestId('sourceName')).toHaveTextContent('');
   expect(screen.getByTestId('usedFallback')).toHaveTextContent('');
-  expect(screen.getByTestId('error')).toHaveTextContent(/realtime quote unavailable/i);
+  expect(screen.getByTestId('error')).toHaveTextContent(/实时行情暂时不可用/i);
 });
 
 test('keeps the newer analysis result when overlapping requests finish out of order', async () => {

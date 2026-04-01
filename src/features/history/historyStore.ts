@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 export interface HistoryEntry {
   ticker: string;
+  name?: string;
   action: 'buy' | 'watch' | 'avoid';
   createdAt: string;
 }
@@ -18,6 +19,7 @@ const HISTORY_STORAGE_KEY = 'stockdealer.history';
 const MAX_HISTORY_ENTRIES = 10;
 const historyEntrySchema = z.object({
   ticker: z.string().trim().min(1),
+  name: z.string().trim().min(1).optional(),
   action: z.enum(['buy', 'watch', 'avoid']),
   createdAt: z.string().trim().min(1),
 });

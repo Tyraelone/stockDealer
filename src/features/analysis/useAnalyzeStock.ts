@@ -7,7 +7,7 @@ import { loadRealtimeSnapshot } from '../../infra/quote-provider/loadRealtimeSna
 import type { RealtimeSnapshot } from '../../infra/quote-provider/types';
 import { enhanceExplanation } from '../../infra/remote-explainer/enhanceExplanation';
 
-const LOCAL_DISCLAIMER = 'For decision support only.';
+const LOCAL_DISCLAIMER = '仅供决策辅助，不构成投资建议。';
 
 export interface LocalAnalysisViewModel {
   summary: string;
@@ -19,6 +19,7 @@ export interface LocalAnalysisViewModel {
 
 export interface LocalAnalysisResult {
   ticker: string;
+  name: string;
   analysis: AnalysisResult;
   display: LocalAnalysisViewModel;
   quote: {
@@ -54,7 +55,7 @@ export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
 
     const normalizedTicker = ticker.trim();
     if (!normalizedTicker) {
-      setError('Enter a stock code before analyzing.');
+      setError('请输入股票代码后再开始分析。');
       setResult(null);
       setIsLoading(false);
       return;
@@ -112,6 +113,7 @@ export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
 
       setResult({
         ticker: normalizedTicker,
+        name: snapshot.name,
         analysis: enhanced.analysis,
         display: enhanced.display,
         quote: {
@@ -126,7 +128,8 @@ export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
         return;
       }
 
-      const message = caughtError instanceof Error ? caughtError.message : 'Analysis failed.';
+      const message =
+        caughtError instanceof Error ? formatErrorMessage(caughtError.message) : '分析暂时失败，请稍后重试。';
       setError(message);
       setResult(null);
     } finally {
@@ -142,4 +145,12 @@ export function useAnalyzeStock(options: UseAnalyzeStockOptions = {}) {
     isLoading,
     result,
   };
+}
+
+function formatErrorMessage(message: string) {
+  if (message === 'Realtime quote unavailable from both providers.') {
+    return '实时行情暂时不可用，请稍后重试。';
+  }
+
+  return message;
 }

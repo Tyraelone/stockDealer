@@ -34,12 +34,14 @@ test('persists recent analyses and restores them on reload', () => {
 
   store.addEntry({
     ticker: '600519',
+    name: 'Kweichow Moutai',
     action: 'buy',
     createdAt: '2026-03-31T00:00:00Z',
   });
 
   const reloaded = createHistoryStore(fakeStorage);
   expect(reloaded.entries[0].ticker).toBe('600519');
+  expect(reloaded.entries[0].name).toBe('Kweichow Moutai');
 });
 
 test('treats corrupted persisted json as empty history', () => {
@@ -67,6 +69,7 @@ test('drops malformed persisted history entries during hydration', () => {
     JSON.stringify([
       {
         ticker: '600519',
+        name: 'Kweichow Moutai',
         action: 'buy',
         createdAt: '2026-03-31T00:00:00Z',
       },
@@ -83,6 +86,7 @@ test('drops malformed persisted history entries during hydration', () => {
   expect(store.entries).toEqual([
     {
       ticker: '600519',
+      name: 'Kweichow Moutai',
       action: 'buy',
       createdAt: '2026-03-31T00:00:00Z',
     },
