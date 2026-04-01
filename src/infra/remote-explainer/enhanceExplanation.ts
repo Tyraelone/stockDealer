@@ -170,7 +170,7 @@ const STOP_WORDS = new Set([
 ]);
 
 function isConstrainedParaphrase(localLine: string, remoteLine: string) {
-  if (!hasConsistentLinePolarity(localLine, remoteLine)) {
+  if (!hasConsistentReasonBucket(localLine, remoteLine)) {
     return false;
   }
 
@@ -204,67 +204,128 @@ function normalizeLine(line: string) {
   return line.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-const NEGATION_TERMS = ['not', 'no', 'without', 'lacks', 'lack'];
-const POSITIVE_SIGNAL_PATTERNS = [
-  /\bstrong enough\b/,
-  /\bconfirm(?:s|ed|ing)?\b/,
-  /\bsupportive\b/,
-  /\bready\b/,
-];
-const CAUTION_SIGNAL_PATTERNS = [
-  /\bnot strong enough\b/,
-  /\bneeds?\b/,
-  /\bneutral\b/,
-  /\blimited\b/,
-  /\bwait\b/,
-  /\bwithout\b/,
-];
+type ReasonBucket =
+  | 'trend_positive'
+  | 'trend_mixed'
+  | 'trend_weak'
+  | 'volume_supportive'
+  | 'volume_neutral'
+  | 'volume_fading'
+  | 'event_supportive'
+  | 'volatility_elevated'
+  | 'setup_fragile'
+  | 'momentum_not_enough'
+  | 'move_lacks_confirmation'
+  | 'price_swings_high'
+  | 'negative_event_risk';
 
-function hasConsistentLinePolarity(localLine: string, remoteLine: string) {
-  const localNormalized = normalizeLine(localLine);
-  const remoteNormalized = normalizeLine(remoteLine);
-  const localPolarity = detectLinePolarity(localNormalized);
-  const remotePolarity = detectLinePolarity(remoteNormalized);
-  const localIsPositive = localPolarity.positiveSignal && !localPolarity.cautionSignal;
-  const remoteIsPositive = remotePolarity.positiveSignal && !remotePolarity.cautionSignal;
-  const localIsCautious = localPolarity.cautionSignal;
-  const remoteIsCautious = remotePolarity.cautionSignal;
+const LOCAL_REASON_BUCKETS = new Map<string, ReasonBucket>([
+  ['price trend is still pointing up', 'trend_positive'],
+  ['price trend is not strong enough yet', 'trend_mixed'],
+  ['price trend is still weak', 'trend_weak'],
+  ['volume is confirming the move', 'volume_supportive'],
+  ['volume is not confirming the move yet', 'volume_neutral'],
+  ['volume remains neutral so conviction is limited', 'volume_neutral'],
+  ['volume is fading', 'volume_fading'],
+  ['event risk is currently supportive', 'event_supportive'],
+  ['the setup is still too volatile to trust fully', 'volatility_elevated'],
+  ['volatility is elevated', 'volatility_elevated'],
+  ['the setup is still too fragile to trust', 'setup_fragile'],
+  ['momentum is not enough to offset the risk', 'momentum_not_enough'],
+  ['the move lacks enough confirmation', 'move_lacks_confirmation'],
+  ['price swings are still too large', 'price_swings_high'],
+  ['negative event risk can override the setup', 'negative_event_risk'],
+]);
 
-  if (
-    localPolarity.negatedPositive &&
-    remotePolarity.positiveSignal &&
-    !remotePolarity.cautionSignal
-  ) {
+function hasConsistentReasonBucket(localLine: string, remoteLine: string) {
+  const localBucket = classifyReasonBucket(localLine);
+  if (!localBucket) {
     return false;
   }
 
-  if (
-    !localPolarity.positiveSignal &&
-    localPolarity.cautionSignal &&
-    remotePolarity.negatedPositive
-  ) {
-    return false;
-  }
-
-  if (localIsPositive && remoteIsCautious) {
-    return false;
-  }
-
-  if (localIsCautious && remoteIsPositive) {
-    return false;
-  }
-
-  return true;
+  return remoteLineMatchesBucket(localBucket, normalizeLine(remoteLine));
 }
 
-function detectLinePolarity(line: string) {
-  const hasNegation = NEGATION_TERMS.some((term) => line.includes(term));
-  const positiveSignal = POSITIVE_SIGNAL_PATTERNS.some((pattern) => pattern.test(line));
-  const cautionSignal = CAUTION_SIGNAL_PATTERNS.some((pattern) => pattern.test(line));
+function classifyReasonBucket(localLine: string) {
+  return LOCAL_REASON_BUCKETS.get(normalizeLine(localLine)) ?? null;
+}
 
-  return {
-    negatedPositive: hasNegation && positiveSignal,
-    positiveSignal,
-    cautionSignal,
-  };
+function remoteLineMatchesBucket(bucket: ReasonBucket, normalizedRemoteLine: string) {
+  switch (bucket) {
+    case 'trend_positive':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['trend'], ['up', 'uptrend', 'positive', 'constructive', 'holding']],
+        forbidden: ['weak', 'not strong enough', 'improving now', 'no longer weak'],
+      });
+    case 'trend_mixed':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['trend'], ['not', 'needs', 'mixed', 'unclear', 'yet', 'confirmation', 'waiting']],
+        forbidden: ['improving', 'no longer weak', 'strong enough', 'pointing up', 'ready'],
+      });
+    case 'trend_weak':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['trend'], ['weak', 'soft', 'fading', 'down']],
+        forbidden: ['improving', 'no longer weak', 'strong enough', 'pointing up'],
+      });
+    case 'volume_supportive':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['volume'], ['confirm', 'supportive', 'backing']],
+        forbidden: ['not confirming', 'neutral', 'limited', 'fading', 'weak'],
+      });
+    case 'volume_neutral':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['volume'], ['neutral', 'not confirming', 'limited', 'needs', 'confirmation']],
+        forbidden: ['confirms', 'confirming', 'supportive', 'surging', 'expanding'],
+      });
+    case 'volume_fading':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['volume'], ['fading', 'weak', 'slowing']],
+        forbidden: ['confirm', 'supportive', 'expanding'],
+      });
+    case 'event_supportive':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['event'], ['supportive', 'helpful', 'positive']],
+        forbidden: ['negative', 'override'],
+      });
+    case 'volatility_elevated':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['volatile', 'volatility'], ['elevated', 'high', 'too volatile']],
+        forbidden: ['stable', 'calm', 'low risk'],
+      });
+    case 'setup_fragile':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['setup'], ['fragile', 'too fragile', 'not reliable']],
+        forbidden: ['stable', 'ready', 'trustworthy'],
+      });
+    case 'momentum_not_enough':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['momentum'], ['not enough', 'insufficient', 'not sufficient']],
+        forbidden: ['accelerating', 'improving', 'strong enough'],
+      });
+    case 'move_lacks_confirmation':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['move', 'setup'], ['lacks', 'missing', 'without', 'confirmation']],
+        forbidden: ['confirmed', 'confirms', 'fully confirmed'],
+      });
+    case 'price_swings_high':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['price', 'swings', 'volatility'], ['too large', 'high', 'wild']],
+        forbidden: ['stable', 'contained', 'calm'],
+      });
+    case 'negative_event_risk':
+      return matchesBucket(normalizedRemoteLine, {
+        requiredAny: [['event'], ['negative', 'override', 'risk']],
+        forbidden: ['supportive', 'positive'],
+      });
+  }
+}
+
+function matchesBucket(
+  normalizedLine: string,
+  rule: { requiredAny: string[][]; forbidden: string[] },
+) {
+  return (
+    rule.requiredAny.every((group) => group.some((term) => normalizedLine.includes(term))) &&
+    rule.forbidden.every((term) => !normalizedLine.includes(term))
+  );
 }

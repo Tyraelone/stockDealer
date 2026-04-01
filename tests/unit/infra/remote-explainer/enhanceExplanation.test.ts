@@ -176,6 +176,34 @@ test('falls back to the local template when a rewrite flips a negated price-tren
   expect(result.display).toEqual(localDisplay);
 });
 
+test('falls back to the local template when a rewrite turns a mixed-trend reason into improving momentum', async () => {
+  const result = await enhanceExplanation({
+    localAnalysis,
+    localDisplay,
+    fetcher: async () => ({
+      reasonLines: ['Price trend is improving now.'],
+    }),
+  });
+
+  expect(result.sourceMode).toBe('local_template');
+  expect(result.analysis).toEqual(localAnalysis);
+  expect(result.display).toEqual(localDisplay);
+});
+
+test('falls back to the local template when a rewrite turns a mixed-trend reason into no-longer-weak momentum', async () => {
+  const result = await enhanceExplanation({
+    localAnalysis,
+    localDisplay,
+    fetcher: async () => ({
+      reasonLines: ['Price trend is no longer weak.'],
+    }),
+  });
+
+  expect(result.sourceMode).toBe('local_template');
+  expect(result.analysis).toEqual(localAnalysis);
+  expect(result.display).toEqual(localDisplay);
+});
+
 test('falls back to the local template when a rewrite flips limited volume conviction into confirmation', async () => {
   const result = await enhanceExplanation({
     localAnalysis: localMultiReasonAnalysis,
