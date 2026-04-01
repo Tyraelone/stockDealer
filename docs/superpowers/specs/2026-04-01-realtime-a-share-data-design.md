@@ -88,9 +88,56 @@ interface RealtimeSnapshot extends Stock {
 
 Notes:
 
-- `closes` and `volumes` should be recent intraday or short-horizon data points that can still drive the current trend/volume heuristics.
+- `closes` and `volumes` must each contain exactly the latest 5 valid one-minute bars in ascending time order.
+- v1 accepts same-day intraday bars only. It must not mix prior trading days into the 5-point series.
+- If fewer than 5 valid same-day one-minute bars are available, the loader must fail instead of padding with older sessions.
 - `eventRisk` should default to `'none'` in v1 unless a provider exposes a simple, bounded signal we trust.
 - `quoteTime` should reflect the provider timestamp, not local fetch time when possible.
+
+## Ticker and Exchange Normalization
+
+V1 supports mainland A-share 6-digit numeric tickers only.
+
+Accepted input:
+
+- bare 6-digit codes such as `600519`, `000001`, `300750`, `688111`
+
+Rejected in v1:
+
+- Hong Kong, US ADR, ETF, index, fund, bond, B-share, and option symbols
+- exchange-prefixed input such as `sh600519` or `sz000001`
+- any non-6-digit or mixed-format code
+
+Exchange inference rules:
+
+- `600`, `601`, `603`, `605`, `688` => SSE (`sh`)
+- `000`, `001`, `002`, `003`, `300`, `301` => SZSE (`sz`)
+
+The provider layer is responsible for converting user input like `600519` into the provider-qualified symbol format it needs.
+
+If the inferred exchange and returned symbol do not match the requested ticker, the response must be rejected.
+
+## Freshness Policy
+
+This feature is meant for market-hours personal use in the `Asia/Shanghai` timezone.
+
+Trading session rules for v1:
+
+- active windows: `09:30-11:30` and `13:00-15:00`
+- lunch break: `11:30-13:00`
+- outside those windows, the app may still analyze the latest same-day quote but must label it as not from an active session
+
+Freshness thresholds:
+
+- during active windows, quote data older than 15 minutes is stale and must trigger fallback
+- during lunch break or after close, the latest same-day quote is acceptable and should be labeled as session-paused or market-closed data
+- if both primary and fallback only provide stale data during an active window, the loader must fail with a stale-data error
+
+UI requirement:
+
+- always show provider timestamp
+- show a freshness note when the quote is from lunch break or after close
+- show a stale-data error instead of pretending old data is current during active trading
 
 ## Provider Strategy
 
@@ -107,14 +154,23 @@ The loader should:
 5. if any of those steps fail, request the fallback source
 6. return a user-facing error only if both sources fail
 
+Timeout policy:
+
+- primary source timeout budget: 2 seconds
+- fallback source timeout budget: 2 seconds
+- network timeout, non-200 response, invalid payload, wrong ticker, stale quote, or insufficient same-day bars all count as primary failure and should trigger fallback
+- the app should not compare “better” primary and fallback payloads in v1; it should use the first provider that passes validation and freshness checks
+
 ### Validation Rules
 
 Reject a provider response when:
 
 - the ticker does not match the requested stock
 - required quote fields are missing
-- there are not enough price or volume points to run the engine
+- there are fewer than 5 valid same-day one-minute price or volume points
 - any parsed numeric field is `NaN`, zero where invalid, or structurally inconsistent
+- timestamps are not in ascending order after normalization
+- the quote is stale according to the freshness policy during an active trading window
 
 ## UI Changes
 
@@ -123,6 +179,7 @@ The current result card should be extended with a small metadata row:
 - data source
 - quote time
 - fallback badge when applicable
+- freshness label when outside active session
 
 The input form should keep manual submit behavior.
 
@@ -138,11 +195,14 @@ Failure cases:
 - primary source network or parse failure
 - fallback source network or parse failure
 - structurally invalid quote series
+- stale quote during active market session
 
 User-facing behavior:
 
 - show a short actionable error
 - keep prior saved history intact
+- clear the current result at the start of a new analyze request
+- if the new request fails, leave the screen in an error state with no result card so stale success content cannot be mistaken for fresh output
 - do not mutate current result with partial provider data
 
 ## Testing
@@ -155,6 +215,13 @@ User-facing behavior:
 - normalization produces valid internal snapshot shape
 - loader uses fallback when primary fails
 - loader surfaces error when both sources fail
+- bare ticker maps to the correct exchange-qualified symbol
+- unsupported ticker prefixes are rejected
+- returned ticker mismatch is rejected
+- fewer than 5 same-day bars is rejected
+- stale quote during active session triggers fallback or final error
+- primary timeout triggers fallback
+- normalized series is ascending and same-day only
 
 ### Integration Tests
 
@@ -162,6 +229,7 @@ User-facing behavior:
 - result view shows source name and quote timestamp
 - fallback mode is visible in the rendered result
 - provider failure does not leave stale success content on screen
+- lunch-break or after-close quote shows freshness label instead of active-session wording
 
 ## Risks
 
