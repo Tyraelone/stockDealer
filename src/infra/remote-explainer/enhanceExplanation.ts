@@ -259,8 +259,11 @@ function remoteLineMatchesBucket(bucket: ReasonBucket, normalizedRemoteLine: str
       });
     case 'trend_mixed':
       return matchesBucket(normalizedRemoteLine, {
-        requiredAny: [['trend'], ['not', 'needs', 'mixed', 'unclear', 'yet', 'confirmation', 'waiting']],
-        forbidden: ['improving', 'no longer weak', 'strong enough', 'pointing up', 'ready'],
+        requiredAny: [
+          ['trend'],
+          ['not strong enough', 'not enough', 'insufficient', 'unclear', 'yet', 'needs', 'confirmation', 'waiting', 'limited', 'lacks'],
+        ],
+        forbidden: ['improving', 'strengthening', 'no longer weak', 'anymore', 'pointing up', 'ready', 'bullish'],
       });
     case 'trend_weak':
       return matchesBucket(normalizedRemoteLine, {
