@@ -190,6 +190,38 @@ test('falls back to the local template when a positive-trend reason is rewritten
   expect(result.display).toEqual(localBuyDisplay);
 });
 
+test('falls back to the local template when positive-trend rewrites stay conditional or temporary', async () => {
+  const result = await enhanceExplanation({
+    localAnalysis: localBuyAnalysis,
+    localDisplay: localBuyDisplay,
+    fetcher: async () => ({
+      reasonLines: [
+        'Price trend bullish pending confirmation.',
+        'Price trend constructive pending confirmation.',
+        'Price trend remains positive for now.',
+      ],
+    }),
+  });
+
+  expect(result.sourceMode).toBe('local_template');
+  expect(result.analysis).toEqual(localBuyAnalysis);
+  expect(result.display).toEqual(localBuyDisplay);
+});
+
+test('falls back to the local template when a positive-trend rewrite says bullish confirmation is pending', async () => {
+  const result = await enhanceExplanation({
+    localAnalysis: localBuyAnalysis,
+    localDisplay: localBuyDisplay,
+    fetcher: async () => ({
+      reasonLines: ['Price trend bullish, confirmation pending.'],
+    }),
+  });
+
+  expect(result.sourceMode).toBe('local_template');
+  expect(result.analysis).toEqual(localBuyAnalysis);
+  expect(result.display).toEqual(localBuyDisplay);
+});
+
 test('falls back to the local template when a rewrite turns a mixed-trend reason into improving momentum', async () => {
   const result = await enhanceExplanation({
     localAnalysis,
