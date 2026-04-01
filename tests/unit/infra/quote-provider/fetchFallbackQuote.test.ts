@@ -249,6 +249,46 @@ describe('fetchFallbackQuote', () => {
     await expect(fetchFallbackQuote('600519', fetchImpl)).rejects.toThrow(/quoteTime|timestamp|malformed/i);
   });
 
+  test('rejects qt metadata with impossible timezone hour offset', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          sh600519: {
+            name: 'Kweichow Moutai',
+            market: 'SSE',
+            qt: '2026-04-01T10:15:00+25:00',
+            data: {
+              date: '2026-04-01',
+              data: ['0931 2075.00 3012'],
+            },
+          },
+        },
+      }),
+    );
+
+    await expect(fetchFallbackQuote('600519', fetchImpl)).rejects.toThrow(/quoteTime|timestamp|malformed/i);
+  });
+
+  test('rejects qt metadata with impossible timezone minute offset', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          sh600519: {
+            name: 'Kweichow Moutai',
+            market: 'SSE',
+            qt: '2026-04-01T10:15:00+08:99',
+            data: {
+              date: '2026-04-01',
+              data: ['0931 2075.00 3012'],
+            },
+          },
+        },
+      }),
+    );
+
+    await expect(fetchFallbackQuote('600519', fetchImpl)).rejects.toThrow(/quoteTime|timestamp|malformed/i);
+  });
+
   test('rejects non-200 responses', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       createJsonResponse(

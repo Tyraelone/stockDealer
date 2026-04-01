@@ -196,6 +196,38 @@ describe('fetchPrimaryQuote', () => {
     await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/quoteTime|timestamp|malformed/i);
   });
 
+  test('rejects quoteTime metadata with impossible timezone hour offset', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          code: '600519',
+          name: 'Kweichow Moutai',
+          market: 'SSE',
+          quoteTime: '2026-04-01T10:15:00+25:00',
+          klines: ['2026-04-01 10:14:00,1711.20,1300'],
+        },
+      }),
+    );
+
+    await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/quoteTime|timestamp|malformed/i);
+  });
+
+  test('rejects quoteTime metadata with impossible timezone minute offset', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          code: '600519',
+          name: 'Kweichow Moutai',
+          market: 'SSE',
+          quoteTime: '2026-04-01T10:15:00+08:99',
+          klines: ['2026-04-01 10:14:00,1711.20,1300'],
+        },
+      }),
+    );
+
+    await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/quoteTime|timestamp|malformed/i);
+  });
+
   test('rejects non-200 responses', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       createJsonResponse(

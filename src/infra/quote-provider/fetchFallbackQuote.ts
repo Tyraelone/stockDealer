@@ -52,6 +52,22 @@ function isValidClock(hours: string, minutes: string, seconds: string): boolean 
   );
 }
 
+function isValidTimezoneOffset(offset: string): boolean {
+  if (offset === 'Z') {
+    return true;
+  }
+
+  const match = offset.match(/^([+-])(\d{2}):(\d{2})$/);
+
+  if (!match) {
+    return false;
+  }
+
+  const [, , hours, minutes] = match;
+
+  return Number(hours) >= 0 && Number(hours) <= 23 && Number(minutes) >= 0 && Number(minutes) <= 59;
+}
+
 function isValidCalendarDate(datePart: string): boolean {
   const match = datePart.match(/^(\d{4})-(\d{2})-(\d{2})$/);
 
@@ -116,11 +132,12 @@ function validateQuoteTime(value: unknown): string | undefined {
     return undefined;
   }
 
-  const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/);
+  const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/);
   const datePart = match?.[1];
   const hours = match?.[2];
   const minutes = match?.[3];
   const seconds = match?.[4];
+  const offset = match?.[5];
 
   if (
     !match ||
@@ -128,8 +145,10 @@ function validateQuoteTime(value: unknown): string | undefined {
     !hours ||
     !minutes ||
     !seconds ||
+    !offset ||
     !isValidCalendarDate(datePart) ||
-    !isValidClock(hours, minutes, seconds)
+    !isValidClock(hours, minutes, seconds) ||
+    !isValidTimezoneOffset(offset)
   ) {
     throw new Error('Malformed fallback quote metadata timestamp.');
   }
