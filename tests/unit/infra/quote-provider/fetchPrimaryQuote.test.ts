@@ -89,6 +89,51 @@ describe('fetchPrimaryQuote', () => {
     await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/ticker/i);
   });
 
+  test('rejects contradictory market metadata for the requested ticker', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          code: '600519',
+          name: 'Kweichow Moutai',
+          market: 'SZSE',
+          klines: ['2026-04-01 10:14:00,1711.20,1300'],
+        },
+      }),
+    );
+
+    await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/market|exchange/i);
+  });
+
+  test('rejects malformed bar timestamps with non-time text', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          code: '600519',
+          name: 'Kweichow Moutai',
+          market: 'SSE',
+          klines: ['2026-04-01 nope,1711.20,1300'],
+        },
+      }),
+    );
+
+    await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/timestamp|malformed/i);
+  });
+
+  test('rejects malformed bar timestamps with invalid seconds', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          code: '600519',
+          name: 'Kweichow Moutai',
+          market: 'SSE',
+          klines: ['2026-04-01T10:13:xx,1711.20,1300'],
+        },
+      }),
+    );
+
+    await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/timestamp|malformed/i);
+  });
+
   test('rejects non-200 responses', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       createJsonResponse(

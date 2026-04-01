@@ -115,12 +115,13 @@ describe('fetchFallbackQuote', () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       createJsonResponse({
         data: {
-          sz000001: {
-            name: 'Ping An Bank',
-            market: 'SZSE',
+          sh600519: {
+            name: 'Kweichow Moutai',
+            market: 'SSE',
+            ticker: '000001',
             data: {
               date: '2026-04-01',
-              data: ['0931 11.00 1300'],
+              data: ['0931 2075.00 3012'],
             },
           },
         },
@@ -128,6 +129,46 @@ describe('fetchFallbackQuote', () => {
     );
 
     await expect(fetchFallbackQuote('600519', fetchImpl)).rejects.toThrow(/ticker/i);
+  });
+
+  test('rejects contradictory provider metadata under the looked-up key', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          sh600519: {
+            name: 'Kweichow Moutai',
+            market: 'SZSE',
+            symbol: 'sz000001',
+            ticker: '000001',
+            data: {
+              date: '2026-04-01',
+              data: ['0931 2075.00 3012'],
+            },
+          },
+        },
+      }),
+    );
+
+    await expect(fetchFallbackQuote('600519', fetchImpl)).rejects.toThrow(/ticker|market|exchange/i);
+  });
+
+  test('rejects malformed fallback timestamps with invalid seconds token', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          sh600519: {
+            name: 'Kweichow Moutai',
+            market: 'SSE',
+            data: {
+              date: '2026-04-01',
+              data: ['09:30:xx 2075.00 3012'],
+            },
+          },
+        },
+      }),
+    );
+
+    await expect(fetchFallbackQuote('600519', fetchImpl)).rejects.toThrow(/timestamp|malformed/i);
   });
 
   test('rejects non-200 responses', async () => {

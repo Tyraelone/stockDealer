@@ -42,24 +42,13 @@ function isValidMarket(value: unknown): value is Exchange {
 }
 
 function toShanghaiTimestamp(value: string): string {
-  if (/^(?:\d{4}-\d{2}-\d{2}T|\d{4}-\d{2}-\d{2} )/.test(value)) {
-    return value.includes(' ') ? `${value.replace(' ', 'T')}+08:00` : value;
-  }
+  const match = value.match(/^(\d{4}-\d{2}-\d{2})(?:[ T])(\d{2}):(\d{2})(?::(\d{2}))?$/);
 
-  const [datePart, timePart] = value.split(' ');
-
-  if (!datePart || !timePart) {
+  if (!match) {
     throw new Error('Malformed primary quote bar timestamp.');
   }
 
-  const timeTokens = timePart.split(':');
-  const hours = timeTokens[0]?.padStart(2, '0');
-  const minutes = timeTokens[1]?.padStart(2, '0');
-  const seconds = timeTokens[2]?.padStart(2, '0') ?? '00';
-
-  if (!hours || !minutes) {
-    throw new Error('Malformed primary quote bar timestamp.');
-  }
+  const [, datePart, hours, minutes, seconds = '00'] = match;
 
   return `${datePart}T${hours}:${minutes}:${seconds}+08:00`;
 }
@@ -147,6 +136,10 @@ export async function fetchPrimaryQuote(
 
   if (code !== normalizedTicker.inputTicker) {
     throw new Error('Primary quote ticker mismatch.');
+  }
+
+  if (market !== normalizedTicker.exchange) {
+    throw new Error('Primary quote market mismatch.');
   }
 
   if (!klines.every(isString)) {

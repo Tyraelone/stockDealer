@@ -50,10 +50,12 @@ function parseTimeToken(datePart: string, token: string): string {
     return `${datePart}T${token.slice(0, 2)}:${token.slice(2, 4)}:${token.slice(4, 6)}+08:00`;
   }
 
-  const tokens = token.split(':');
+  const match = token.match(/^(\d{2}):(\d{2})(?::(\d{2}))?$/);
 
-  if (tokens.length >= 2 && /^\d{2}$/.test(tokens[0] ?? '') && /^\d{2}$/.test(tokens[1] ?? '')) {
-    return `${datePart}T${tokens[0]}:${tokens[1]}:${tokens[2] ?? '00'}+08:00`;
+  if (match) {
+    const [, hours, minutes, seconds = '00'] = match;
+
+    return `${datePart}T${hours}:${minutes}:${seconds}+08:00`;
   }
 
   throw new Error('Malformed fallback quote bar timestamp.');
@@ -138,7 +140,13 @@ export async function fetchFallbackQuote(
     throw new Error('Malformed fallback quote payload.');
   }
 
-  if (providerEntry.name && providerEntry.ticker && providerEntry.ticker !== normalizedTicker.inputTicker) {
+  if (
+    (isString(providerEntry.ticker) && providerEntry.ticker !== normalizedTicker.inputTicker) ||
+    (isString(providerEntry.code) && providerEntry.code !== normalizedTicker.inputTicker) ||
+    (isString(providerEntry.symbol) && providerEntry.symbol !== normalizedTicker.providerSymbol) ||
+    (isString(providerEntry.exchange) && providerEntry.exchange !== normalizedTicker.exchange) ||
+    market !== normalizedTicker.exchange
+  ) {
     throw new Error('Fallback quote ticker mismatch.');
   }
 
