@@ -149,6 +149,21 @@ describe('fetchPrimaryQuote', () => {
     await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/timestamp|malformed/i);
   });
 
+  test('rejects impossible bar calendar dates', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          code: '600519',
+          name: 'Kweichow Moutai',
+          market: 'SSE',
+          klines: ['2026-02-31 10:15:00,1711.20,1300'],
+        },
+      }),
+    );
+
+    await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/timestamp|malformed/i);
+  });
+
   test('rejects malformed quoteTime metadata', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       createJsonResponse({
@@ -157,6 +172,22 @@ describe('fetchPrimaryQuote', () => {
           name: 'Kweichow Moutai',
           market: 'SSE',
           quoteTime: '2026-04-01T10:15:xx+08:00',
+          klines: ['2026-04-01 10:14:00,1711.20,1300'],
+        },
+      }),
+    );
+
+    await expect(fetchPrimaryQuote('600519', fetchImpl)).rejects.toThrow(/quoteTime|timestamp|malformed/i);
+  });
+
+  test('rejects impossible quoteTime calendar dates', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          code: '600519',
+          name: 'Kweichow Moutai',
+          market: 'SSE',
+          quoteTime: '2026-02-31T10:15:00+08:00',
           klines: ['2026-04-01 10:14:00,1711.20,1300'],
         },
       }),

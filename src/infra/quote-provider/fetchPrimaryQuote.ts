@@ -52,6 +52,26 @@ function isValidClock(hours: string, minutes: string, seconds: string): boolean 
   );
 }
 
+function isValidCalendarDate(datePart: string): boolean {
+  const match = datePart.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+
+  if (!match) {
+    return false;
+  }
+
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const candidate = new Date(Date.UTC(year, month - 1, day));
+
+  return (
+    candidate.getUTCFullYear() === year &&
+    candidate.getUTCMonth() + 1 === month &&
+    candidate.getUTCDate() === day
+  );
+}
+
 function toShanghaiTimestamp(value: string): string {
   const match = value.match(/^(\d{4}-\d{2}-\d{2})(?:[ T])(\d{2}):(\d{2})(?::(\d{2}))?$/);
 
@@ -60,6 +80,10 @@ function toShanghaiTimestamp(value: string): string {
   }
 
   const [, datePart, hours, minutes, seconds = '00'] = match;
+
+  if (!isValidCalendarDate(datePart)) {
+    throw new Error('Malformed primary quote bar timestamp.');
+  }
 
   if (!isValidClock(hours, minutes, seconds)) {
     throw new Error('Malformed primary quote bar timestamp.');
@@ -74,8 +98,20 @@ function validateQuoteTime(value: unknown): string | undefined {
   }
 
   const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/);
+  const datePart = match?.[1];
+  const hours = match?.[2];
+  const minutes = match?.[3];
+  const seconds = match?.[4];
 
-  if (!match || Number.isNaN(new Date(value).getTime())) {
+  if (
+    !match ||
+    !datePart ||
+    !hours ||
+    !minutes ||
+    !seconds ||
+    !isValidCalendarDate(datePart) ||
+    !isValidClock(hours, minutes, seconds)
+  ) {
     throw new Error('Malformed primary quote metadata timestamp.');
   }
 
