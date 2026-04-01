@@ -433,7 +433,7 @@ git commit -m "feat: connect realtime quotes to analysis"
 - [ ] **Step 1: Write the failing UI metadata assertions**
 
 Add assertions for:
-- `Data source: primary` or `Data source: fallback`
+- `Data source: <provider sourceName>`
 - quote timestamp label
 - fallback badge only when `usedFallback` is true
 - freshness label for lunch break or market-closed quotes
