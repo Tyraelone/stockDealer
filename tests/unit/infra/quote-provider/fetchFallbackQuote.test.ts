@@ -229,6 +229,26 @@ describe('fetchFallbackQuote', () => {
     await expect(fetchFallbackQuote('600519', fetchImpl)).rejects.toThrow(/quoteTime|timestamp|malformed/i);
   });
 
+  test('rejects non-string quoteTime metadata', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          sh600519: {
+            name: 'Kweichow Moutai',
+            market: 'SSE',
+            qt: 1711953300000,
+            data: {
+              date: '2026-04-01',
+              data: ['0931 2075.00 3012'],
+            },
+          },
+        },
+      }),
+    );
+
+    await expect(fetchFallbackQuote('600519', fetchImpl)).rejects.toThrow(/quoteTime|metadata|malformed/i);
+  });
+
   test('rejects impossible quoteTime calendar dates', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       createJsonResponse({
