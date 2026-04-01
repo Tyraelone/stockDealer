@@ -232,6 +232,20 @@ test('falls back to the local template when a mixed-trend reason is rewritten as
   expect(result.display).toEqual(localDisplay);
 });
 
+test('falls back to the local template when a mixed-trend reason is rewritten as lacking weakness', async () => {
+  const result = await enhanceExplanation({
+    localAnalysis,
+    localDisplay,
+    fetcher: async () => ({
+      reasonLines: ['Price trend lacks weakness.'],
+    }),
+  });
+
+  expect(result.sourceMode).toBe('local_template');
+  expect(result.analysis).toEqual(localAnalysis);
+  expect(result.display).toEqual(localDisplay);
+});
+
 test('falls back to the local template when a rewrite flips limited volume conviction into confirmation', async () => {
   const result = await enhanceExplanation({
     localAnalysis: localMultiReasonAnalysis,
