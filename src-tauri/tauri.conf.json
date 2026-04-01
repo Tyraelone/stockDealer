@@ -14,8 +14,6 @@
         "title": "StockDealer",
         "width": 1200,
         "height": 820,
-        "minWidth": 1080,
-        "minHeight": 720,
         "resizable": true
       }
     ]

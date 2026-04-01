@@ -23,8 +23,8 @@ npm test
 
 ## Desktop Packaging Checklist
 
-- `npm run tauri:build` should produce a macOS bundle on macOS.
-- `npm run tauri:build` should produce a Windows installer on Windows.
+- `npm run tauri:build` or `npm run tauri build` should produce a macOS bundle on macOS.
+- `npm run tauri:build` or `npm run tauri build` should produce a Windows installer on Windows.
 
 ## Build Output
 
