@@ -21,6 +21,43 @@ afterEach(() => {
 });
 
 describe('fetchPrimaryQuote', () => {
+  test('parses the current eastmoney payload shape', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          code: '600519',
+          name: '贵州茅台',
+          market: 1,
+          klines: [
+            '2026-04-01 09:31,1464.49,1460.00,1464.49,1458.06,1042',
+            '2026-04-01 09:32,1458.04,1463.00,1463.00,1455.04,725',
+          ],
+        },
+      }),
+    );
+
+    await expect(fetchPrimaryQuote('600519', fetchImpl)).resolves.toEqual({
+      provider: 'primary',
+      sourceName: 'eastmoney',
+      ticker: '600519',
+      name: '贵州茅台',
+      market: 'SSE',
+      providerSymbol: 'sh600519',
+      bars: [
+        {
+          time: '2026-04-01T09:31:00+08:00',
+          close: 1460,
+          volume: 1042,
+        },
+        {
+          time: '2026-04-01T09:32:00+08:00',
+          close: 1463,
+          volume: 725,
+        },
+      ],
+    });
+  });
+
   test('parses a valid payload into a raw provider result', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       createJsonResponse({

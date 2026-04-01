@@ -46,11 +46,14 @@ function isLatestSameDayQuote(nowTimestamp: string, quoteTime: string): boolean 
   const session = classifyMarketSession(nowTimestamp);
 
   if (session === 'lunch_break') {
-    return quoteParts.hours === 11 && quoteParts.minutes === 29;
+    return quoteParts.hours === 11 && (quoteParts.minutes === 29 || quoteParts.minutes === 30);
   }
 
   if (session === 'market_closed') {
-    return quoteParts.hours === 14 && quoteParts.minutes === 59;
+    return (
+      (quoteParts.hours === 14 && quoteParts.minutes === 59) ||
+      (quoteParts.hours === 15 && quoteParts.minutes === 0)
+    );
   }
 
   return true;
@@ -63,11 +66,11 @@ function withFreshness(snapshot: RealtimeSnapshot, nowTimestamp: string): Realti
   };
 }
 
-function isFresh(snapshot: RealtimeSnapshot, nowTimestamp: string): boolean {
+function isFresh(snapshot: RealtimeSnapshot, latestBarTime: string, nowTimestamp: string): boolean {
   return isQuoteFresh({
     now: nowTimestamp,
     quoteTime: snapshot.quoteTime,
-    isLatestSameDayQuote: isLatestSameDayQuote(nowTimestamp, snapshot.quoteTime),
+    isLatestSameDayQuote: isLatestSameDayQuote(nowTimestamp, latestBarTime),
   });
 }
 
@@ -86,8 +89,9 @@ export async function loadRealtimeSnapshot(
   try {
     const primaryQuote = await fetchPrimary(normalizedTicker);
     const primarySnapshot = normalizeQuote(primaryQuote, normalizedTicker);
+    const latestPrimaryBarTime = primaryQuote.bars[primaryQuote.bars.length - 1]?.time;
 
-    if (isFresh(primarySnapshot, nowTimestamp)) {
+    if (latestPrimaryBarTime && isFresh(primarySnapshot, latestPrimaryBarTime, nowTimestamp)) {
       return withFreshness(primarySnapshot, nowTimestamp);
     }
   } catch {
@@ -97,8 +101,9 @@ export async function loadRealtimeSnapshot(
   try {
     const fallbackQuote = await fetchFallback(normalizedTicker);
     const fallbackSnapshot = normalizeQuote(fallbackQuote, normalizedTicker);
+    const latestFallbackBarTime = fallbackQuote.bars[fallbackQuote.bars.length - 1]?.time;
 
-    if (isFresh(fallbackSnapshot, nowTimestamp)) {
+    if (latestFallbackBarTime && isFresh(fallbackSnapshot, latestFallbackBarTime, nowTimestamp)) {
       return withFreshness(fallbackSnapshot, nowTimestamp);
     }
   } catch {

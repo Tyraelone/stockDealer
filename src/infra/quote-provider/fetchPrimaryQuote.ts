@@ -37,8 +37,16 @@ function isString(value: unknown): value is string {
   return typeof value === 'string';
 }
 
-function isValidMarket(value: unknown): value is Exchange {
-  return value === 'SSE' || value === 'SZSE';
+function parseMarket(value: unknown): Exchange | null {
+  if (value === 'SSE' || value === 1) {
+    return 'SSE';
+  }
+
+  if (value === 'SZSE' || value === 0) {
+    return 'SZSE';
+  }
+
+  return null;
 }
 
 function isValidClock(hours: string, minutes: string, seconds: string): boolean {
@@ -148,8 +156,10 @@ function parseBar(entry: string): PrimaryQuoteBar {
     throw new Error('Malformed primary quote bar.');
   }
 
-  const close = Number(parts[1]);
-  const volume = Number(parts[2]);
+  const closeIndex = parts.length >= 6 ? 2 : 1;
+  const volumeIndex = parts.length >= 6 ? 5 : 2;
+  const close = Number(parts[closeIndex]);
+  const volume = Number(parts[volumeIndex]);
 
   if (!Number.isFinite(close) || !Number.isFinite(volume)) {
     throw new Error('Malformed primary quote bar.');
@@ -214,11 +224,11 @@ export async function fetchPrimaryQuote(
   const data = payload.data;
   const code = data.code;
   const name = data.name;
-  const market = data.market;
+  const market = parseMarket(data.market);
   const klines = data.klines;
   const quoteTime = data.quoteTime;
 
-  if (!isString(code) || !isString(name) || !isValidMarket(market) || !Array.isArray(klines)) {
+  if (!isString(code) || !isString(name) || !market || !Array.isArray(klines)) {
     throw new Error('Malformed primary quote payload.');
   }
 

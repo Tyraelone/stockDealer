@@ -171,6 +171,35 @@ describe('loadRealtimeSnapshot', () => {
     });
   });
 
+  test('accepts post-close provider timestamps when the latest retained bar is the closing minute', async () => {
+    const fetchPrimary = vi.fn().mockRejectedValue(new Error('Primary quote timeout.'));
+    const fetchFallback = vi.fn().mockResolvedValue(
+      createFallbackQuote({
+        quoteTime: '2026-04-01T16:14:12+08:00',
+        bars: [
+          { time: '2026-04-01T14:56:00+08:00', close: 1720, volume: 1010 },
+          { time: '2026-04-01T14:57:00+08:00', close: 1721, volume: 1011 },
+          { time: '2026-04-01T14:58:00+08:00', close: 1722, volume: 1012 },
+          { time: '2026-04-01T14:59:00+08:00', close: 1723, volume: 1013 },
+          { time: '2026-04-01T15:00:00+08:00', close: 1724, volume: 1014 },
+        ],
+      }),
+    );
+
+    await expect(
+      loadRealtimeSnapshot('600519', {
+        fetchPrimary,
+        fetchFallback,
+        now: () => '2026-04-01T17:10:00+08:00',
+      }),
+    ).resolves.toMatchObject({
+      sourceName: 'tencent',
+      usedFallback: true,
+      freshness: 'market_closed',
+      quoteTime: '2026-04-01T16:14:12+08:00',
+    });
+  });
+
   test('uses fallback when a market-closed primary quote is same-day but not latest', async () => {
     const fetchPrimary = vi.fn().mockResolvedValue(
       createPrimaryQuote({

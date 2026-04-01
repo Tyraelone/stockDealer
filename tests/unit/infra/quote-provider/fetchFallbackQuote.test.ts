@@ -21,6 +21,78 @@ afterEach(() => {
 });
 
 describe('fetchFallbackQuote', () => {
+  test('parses the current tencent payload shape', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createJsonResponse({
+        data: {
+          sh600519: {
+            data: {
+              date: '20260401',
+              data: ['0930 1464.49 463 67805886.80', '0931 1460.00 1042 152401679.76'],
+            },
+            qt: {
+              sh600519: [
+                '1',
+                '贵州茅台',
+                '600519',
+                '1459.44',
+                '1450.00',
+                '1464.49',
+                '29125',
+                '15304',
+                '13821',
+                '1459.44',
+                '1',
+                '1459.38',
+                '2',
+                '1459.37',
+                '6',
+                '1459.36',
+                '4',
+                '1459.29',
+                '1',
+                '1459.80',
+                '3',
+                '1459.82',
+                '4',
+                '1459.98',
+                '1',
+                '1459.99',
+                '3',
+                '1460.00',
+                '2',
+                '',
+                '20260401161412',
+              ],
+            },
+          },
+        },
+      }),
+    );
+
+    await expect(fetchFallbackQuote('600519', fetchImpl)).resolves.toEqual({
+      provider: 'fallback',
+      sourceName: 'tencent',
+      ticker: '600519',
+      name: '贵州茅台',
+      market: 'SSE',
+      providerSymbol: 'sh600519',
+      quoteTime: '2026-04-01T16:14:12+08:00',
+      bars: [
+        {
+          time: '2026-04-01T09:30:00+08:00',
+          close: 1464.49,
+          volume: 463,
+        },
+        {
+          time: '2026-04-01T09:31:00+08:00',
+          close: 1460,
+          volume: 1042,
+        },
+      ],
+    });
+  });
+
   test('parses a valid fallback payload', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       createJsonResponse({

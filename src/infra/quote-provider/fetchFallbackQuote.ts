@@ -37,8 +37,16 @@ function isString(value: unknown): value is string {
   return typeof value === 'string';
 }
 
-function isValidMarket(value: unknown): value is Exchange {
-  return value === 'SSE' || value === 'SZSE';
+function parseMarket(value: unknown): Exchange | null {
+  if (value === 'SSE' || value === 1) {
+    return 'SSE';
+  }
+
+  if (value === 'SZSE' || value === 0) {
+    return 'SZSE';
+  }
+
+  return null;
 }
 
 function isValidClock(hours: string, minutes: string, seconds: string): boolean {
@@ -88,6 +96,14 @@ function isValidCalendarDate(datePart: string): boolean {
   );
 }
 
+function normalizeDatePart(value: string): string {
+  if (/^\d{8}$/.test(value)) {
+    return `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
+  }
+
+  return value;
+}
+
 function parseTimeToken(datePart: string, token: string): string {
   if (/^\d{4}$/.test(token)) {
     const hours = token.slice(0, 2);
@@ -134,6 +150,19 @@ function validateQuoteTime(value: unknown): string | undefined {
 
   if (!isString(value)) {
     throw new Error('Malformed fallback quote metadata timestamp.');
+  }
+
+  if (/^\d{14}$/.test(value)) {
+    const datePart = `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
+    const hours = value.slice(8, 10);
+    const minutes = value.slice(10, 12);
+    const seconds = value.slice(12, 14);
+
+    if (!isValidCalendarDate(datePart) || !isValidClock(hours, minutes, seconds)) {
+      throw new Error('Malformed fallback quote metadata timestamp.');
+    }
+
+    return `${datePart}T${hours}:${minutes}:${seconds}+08:00`;
   }
 
   const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/);
@@ -231,11 +260,22 @@ export async function fetchFallbackQuote(
     throw new Error('Fallback quote ticker mismatch.');
   }
 
-  const name = providerEntry.name;
-  const market = providerEntry.market;
-  const quoteTime = providerEntry.quoteTime ?? providerEntry.qt;
+  const topLevelName = providerEntry.name;
+  const topLevelMarket = parseMarket(providerEntry.market);
+  const qtNode = isRecord(providerEntry.qt) ? providerEntry.qt : null;
+  const qtQuote = qtNode?.[normalizedTicker.providerSymbol];
+  const qtFields = Array.isArray(qtQuote) ? qtQuote : null;
 
-  if (!isString(name) || !isValidMarket(market)) {
+  if (providerEntry.qt !== undefined && !isString(providerEntry.qt) && !qtNode) {
+    throw new Error('Malformed fallback quote metadata timestamp.');
+  }
+
+  const name = isString(topLevelName) ? topLevelName : qtFields?.[1];
+  const market = topLevelMarket ?? normalizedTicker.exchange;
+  const quoteTime = providerEntry.quoteTime ?? (isString(providerEntry.qt) ? providerEntry.qt : qtFields?.[30]);
+  const qtTicker = qtFields?.[2];
+
+  if (!isString(name) || !parseMarket(market)) {
     throw new Error('Malformed fallback quote payload.');
   }
 
@@ -244,6 +284,8 @@ export async function fetchFallbackQuote(
     (isString(providerEntry.code) && providerEntry.code !== normalizedTicker.inputTicker) ||
     (isString(providerEntry.symbol) && providerEntry.symbol !== normalizedTicker.providerSymbol) ||
     (isString(providerEntry.exchange) && providerEntry.exchange !== normalizedTicker.exchange) ||
+    (isString(qtTicker) && qtTicker !== normalizedTicker.inputTicker) ||
+    (topLevelMarket !== null && topLevelMarket !== normalizedTicker.exchange) ||
     market !== normalizedTicker.exchange
   ) {
     throw new Error('Fallback quote ticker mismatch.');
@@ -255,7 +297,7 @@ export async function fetchFallbackQuote(
     throw new Error('Malformed fallback quote payload.');
   }
 
-  const datePart = dataNode.date;
+  const datePart = isString(dataNode.date) ? normalizeDatePart(dataNode.date) : dataNode.date;
   const rawBars = Array.isArray(dataNode.data) ? dataNode.data : Array.isArray(dataNode.klines) ? dataNode.klines : null;
 
   if (!isString(datePart) || !isValidCalendarDate(datePart) || !rawBars || !rawBars.every(isString)) {
