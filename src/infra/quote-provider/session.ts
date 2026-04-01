@@ -46,7 +46,15 @@ export function classifyMarketSession(timestamp: string): FreshnessState {
   return 'market_closed';
 }
 
-export function isQuoteFresh({ now, quoteTime }: { now: string; quoteTime: string }): boolean {
+export function isQuoteFresh({
+  now,
+  quoteTime,
+  isLatestSameDayQuote,
+}: {
+  now: string;
+  quoteTime: string;
+  isLatestSameDayQuote: boolean;
+}): boolean {
   const nowParts = toShanghaiParts(now);
   const quoteParts = toShanghaiParts(quoteTime);
 
@@ -64,5 +72,5 @@ export function isQuoteFresh({ now, quoteTime }: { now: string; quoteTime: strin
     return nowParts.epochMs - quoteParts.epochMs <= ACTIVE_FRESHNESS_WINDOW_MS;
   }
 
-  return true;
+  return isLatestSameDayQuote;
 }
