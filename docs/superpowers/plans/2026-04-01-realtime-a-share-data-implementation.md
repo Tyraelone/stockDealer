@@ -4,7 +4,7 @@
 
 **Goal:** Replace the fixture-only stock loader with a primary-plus-fallback realtime A-share quote pipeline that the author can use during market hours.
 
-**Architecture:** Keep the existing decision engine, explanation renderer, and remote enhancement guardrails intact. Add a focused quote-provider layer that normalizes public no-login quote responses into a strict internal snapshot contract, applies ticker/freshness validation, and exposes metadata to the UI.
+**Architecture:** Keep the existing decision engine, explanation renderer, and remote enhancement guardrails intact. Add a new `quote-provider` layer that owns ticker normalization, market-session freshness rules, provider payload parsing, and fallback orchestration. Switch `useAnalyzeStock()` to import the new realtime loader directly rather than routing through the old fixture module.
 
 **Tech Stack:** Tauri v2, React, TypeScript, Vite, Vitest, Testing Library, Zod
 
@@ -12,11 +12,12 @@
 
 ## Implementation Notes
 
-- Follow TDD strictly: each provider, normalizer, and UI metadata behavior starts with a failing test.
-- Keep provider adapters isolated so endpoint churn does not leak into the analysis layer.
-- Do not add polling, charts, or news/event scraping in this plan.
-- Use `Asia/Shanghai` market-session semantics in code and tests.
-- Clear current analysis results before each realtime fetch to avoid stale output being mistaken for fresh data.
+- Follow TDD strictly: every new behavior starts with a failing test.
+- Keep provider adapters isolated so endpoint churn does not leak into the analysis hook or UI.
+- Do not modify `src/infra/data-provider/loadLocalSnapshot.ts`; keep it as fixture-only test support.
+- Use `Asia/Shanghai` session semantics in code and tests.
+- On every analyze request, clear the current visible result before loading the realtime snapshot.
+- Do not weaken the 5 same-day 1-minute bar contract without changing the approved spec first.
 
 ## Planned File Structure
 
@@ -28,7 +29,6 @@
 - Create: `src/infra/quote-provider/fetchFallbackQuote.ts`
 - Create: `src/infra/quote-provider/normalizeQuote.ts`
 - Create: `src/infra/quote-provider/loadRealtimeSnapshot.ts`
-- Modify: `src/infra/data-provider/loadLocalSnapshot.ts`
 
 ### Features
 - Modify: `src/features/analysis/useAnalyzeStock.ts`
@@ -38,6 +38,8 @@
 ### Tests
 - Create: `tests/unit/infra/quote-provider/normalizeTicker.test.ts`
 - Create: `tests/unit/infra/quote-provider/session.test.ts`
+- Create: `tests/unit/infra/quote-provider/fetchPrimaryQuote.test.ts`
+- Create: `tests/unit/infra/quote-provider/fetchFallbackQuote.test.ts`
 - Create: `tests/unit/infra/quote-provider/normalizeQuote.test.ts`
 - Create: `tests/unit/infra/quote-provider/loadRealtimeSnapshot.test.ts`
 - Modify: `tests/unit/features/analysis/useAnalyzeStock.test.tsx`
@@ -45,12 +47,12 @@
 
 ---
 
-### Task 1: Define the Realtime Snapshot Contract
+### Task 1: Add Ticker and Snapshot Types
 
 **Files:**
 - Create: `src/infra/quote-provider/types.ts`
+- Create: `src/infra/quote-provider/normalizeTicker.ts`
 - Create: `tests/unit/infra/quote-provider/normalizeTicker.test.ts`
-- Create: `tests/unit/infra/quote-provider/session.test.ts`
 
 - [ ] **Step 1: Write the failing ticker normalization tests**
 
@@ -76,20 +78,79 @@ describe('normalizeTicker', () => {
     });
   });
 
-  test('rejects unsupported formats', () => {
+  test('rejects prefixed input', () => {
     expect(() => normalizeTicker('sh600519')).toThrow(/6-digit/i);
+  });
+
+  test('rejects unsupported code families', () => {
+    expect(() => normalizeTicker('510300')).toThrow(/unsupported/i);
   });
 });
 ```
 
-- [ ] **Step 2: Write the failing market-session tests**
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `npm test -- tests/unit/infra/quote-provider/normalizeTicker.test.ts`
+Expected: FAIL because the quote-provider types and normalizer do not exist yet
+
+- [ ] **Step 3: Write minimal type and normalizer implementation**
+
+Create `src/infra/quote-provider/types.ts` with:
+
+```ts
+export type Exchange = 'SSE' | 'SZSE';
+export type FreshnessState = 'active' | 'lunch_break' | 'market_closed';
+
+export interface NormalizedTicker {
+  inputTicker: string;
+  exchange: Exchange;
+  providerSymbol: string;
+}
+
+export interface RealtimeSnapshot {
+  ticker: string;
+  name: string;
+  market: Exchange;
+  closes: number[];
+  volumes: number[];
+  eventRisk: 'positive' | 'none' | 'negative';
+  quoteTime: string;
+  sourceName: string;
+  usedFallback: boolean;
+  freshness: FreshnessState;
+}
+```
+
+Create `normalizeTicker.ts` with the exact v1 prefix rules from the spec.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `npm test -- tests/unit/infra/quote-provider/normalizeTicker.test.ts`
+Expected: PASS
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/infra/quote-provider/types.ts src/infra/quote-provider/normalizeTicker.ts tests/unit/infra/quote-provider/normalizeTicker.test.ts
+git commit -m "feat: add realtime quote ticker normalization"
+```
+
+---
+
+### Task 2: Add Market Session and Freshness Rules
+
+**Files:**
+- Create: `src/infra/quote-provider/session.ts`
+- Create: `tests/unit/infra/quote-provider/session.test.ts`
+
+- [ ] **Step 1: Write the failing session and freshness tests**
 
 ```ts
 import { expect, test } from 'vitest';
 
 import { classifyMarketSession, isQuoteFresh } from '../../../../src/infra/quote-provider/session';
 
-test('treats 10:15 Asia/Shanghai as active session', () => {
+test('treats 10:15 Asia/Shanghai as active', () => {
   expect(classifyMarketSession('2026-04-01T10:15:00+08:00')).toBe('active');
 });
 
@@ -97,7 +158,11 @@ test('treats 12:15 Asia/Shanghai as lunch break', () => {
   expect(classifyMarketSession('2026-04-01T12:15:00+08:00')).toBe('lunch_break');
 });
 
-test('marks quotes older than 15 minutes stale during active session', () => {
+test('treats 15:10 Asia/Shanghai as market closed', () => {
+  expect(classifyMarketSession('2026-04-01T15:10:00+08:00')).toBe('market_closed');
+});
+
+test('marks a 16-minute-old active-session quote as stale', () => {
   expect(
     isQuoteFresh({
       now: '2026-04-01T10:30:00+08:00',
@@ -105,125 +170,134 @@ test('marks quotes older than 15 minutes stale during active session', () => {
     }),
   ).toBe(false);
 });
+
+test('allows the latest same-day quote during lunch break', () => {
+  expect(
+    isQuoteFresh({
+      now: '2026-04-01T12:15:00+08:00',
+      quoteTime: '2026-04-01T11:29:00+08:00',
+    }),
+  ).toBe(true);
+});
 ```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `npm test -- tests/unit/infra/quote-provider/session.test.ts`
+Expected: FAIL because the session module does not exist yet
+
+- [ ] **Step 3: Write minimal session implementation**
+
+Implement `session.ts` with:
+- `classifyMarketSession()`
+- `isQuoteFresh()`
+- explicit boundaries for active windows `09:30-11:30` and `13:00-15:00`
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `npm test -- tests/unit/infra/quote-provider/session.test.ts`
+Expected: PASS
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/infra/quote-provider/session.ts tests/unit/infra/quote-provider/session.test.ts
+git commit -m "feat: add market session freshness rules"
+```
+
+---
+
+### Task 3: Add Raw Provider Adapters with Parse and Timeout Tests
+
+**Files:**
+- Create: `src/infra/quote-provider/fetchPrimaryQuote.ts`
+- Create: `src/infra/quote-provider/fetchFallbackQuote.ts`
+- Create: `tests/unit/infra/quote-provider/fetchPrimaryQuote.test.ts`
+- Create: `tests/unit/infra/quote-provider/fetchFallbackQuote.test.ts`
+
+- [ ] **Step 1: Write the failing primary provider tests**
+
+Cover these cases in `fetchPrimaryQuote.test.ts`:
+- parses a valid payload into a raw provider result
+- rejects payloads with missing required fields
+- rejects payloads whose symbol does not match the requested ticker
+- rejects non-200 responses
+- rejects timeout failures from `fetch`
+
+Use an injectable `fetchImpl` rather than global network mocks.
+
+- [ ] **Step 2: Write the failing fallback provider tests**
+
+Cover these cases in `fetchFallbackQuote.test.ts`:
+- parses a valid fallback payload
+- rejects malformed bars
+- rejects missing quote timestamp
+- rejects wrong returned ticker
+- rejects timeout failures
 
 - [ ] **Step 3: Run tests to verify they fail**
 
 Run:
-- `npm test -- tests/unit/infra/quote-provider/normalizeTicker.test.ts`
-- `npm test -- tests/unit/infra/quote-provider/session.test.ts`
+- `npm test -- tests/unit/infra/quote-provider/fetchPrimaryQuote.test.ts`
+- `npm test -- tests/unit/infra/quote-provider/fetchFallbackQuote.test.ts`
 
-Expected: FAIL because quote-provider modules do not exist yet
+Expected: FAIL because the provider adapters do not exist yet
 
-- [ ] **Step 4: Write minimal contract implementation**
+- [ ] **Step 4: Write minimal provider adapter implementations**
 
-Create `src/infra/quote-provider/types.ts` with:
+Implement both adapters with:
+- hardcoded endpoint knowledge isolated inside each file
+- 2-second timeout wrapper
+- raw response shape validation
+- symbol/ticker sanity checks before returning adapter output
 
-```ts
-export interface NormalizedTicker {
-  inputTicker: string;
-  exchange: 'SSE' | 'SZSE';
-  providerSymbol: string;
-}
-
-export interface RealtimeSnapshot {
-  ticker: string;
-  name: string;
-  market: 'SSE' | 'SZSE';
-  closes: number[];
-  volumes: number[];
-  eventRisk: 'positive' | 'none' | 'negative';
-  quoteTime: string;
-  sourceName: string;
-  usedFallback: boolean;
-  freshness: 'active' | 'lunch_break' | 'market_closed';
-}
-```
-
-Create `src/infra/quote-provider/normalizeTicker.ts` and `src/infra/quote-provider/session.ts` with the smallest logic needed to satisfy the tests.
+Do not normalize into `RealtimeSnapshot` yet; return adapter-specific raw shapes that still preserve bars and provider metadata.
 
 - [ ] **Step 5: Run tests to verify they pass**
 
 Run:
-- `npm test -- tests/unit/infra/quote-provider/normalizeTicker.test.ts`
-- `npm test -- tests/unit/infra/quote-provider/session.test.ts`
+- `npm test -- tests/unit/infra/quote-provider/fetchPrimaryQuote.test.ts`
+- `npm test -- tests/unit/infra/quote-provider/fetchFallbackQuote.test.ts`
 
 Expected: PASS
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/infra/quote-provider/types.ts src/infra/quote-provider/normalizeTicker.ts src/infra/quote-provider/session.ts tests/unit/infra/quote-provider/normalizeTicker.test.ts tests/unit/infra/quote-provider/session.test.ts
-git commit -m "feat: add realtime quote contracts"
+git add src/infra/quote-provider/fetchPrimaryQuote.ts src/infra/quote-provider/fetchFallbackQuote.ts tests/unit/infra/quote-provider/fetchPrimaryQuote.test.ts tests/unit/infra/quote-provider/fetchFallbackQuote.test.ts
+git commit -m "feat: add realtime quote provider adapters"
 ```
 
 ---
 
-### Task 2: Normalize Provider Payloads into Engine Input
+### Task 4: Normalize Provider Payloads into the Snapshot Contract
 
 **Files:**
 - Create: `src/infra/quote-provider/normalizeQuote.ts`
 - Create: `tests/unit/infra/quote-provider/normalizeQuote.test.ts`
 
-- [ ] **Step 1: Write the failing normalization tests**
+- [ ] **Step 1: Write the failing normalizer tests**
 
-```ts
-import { expect, test } from 'vitest';
-
-import { normalizePrimaryQuote } from '../../../../src/infra/quote-provider/normalizeQuote';
-
-test('normalizes 5 same-day 1-minute bars into a realtime snapshot', () => {
-  const result = normalizePrimaryQuote({
-    requestedTicker: '600519',
-    sourceName: 'primary',
-    usedFallback: false,
-    payload: {
-      symbol: 'sh600519',
-      name: 'Kweichow Moutai',
-      bars: [
-        { time: '2026-04-01T10:01:00+08:00', close: 1500, volume: 10 },
-        { time: '2026-04-01T10:02:00+08:00', close: 1501, volume: 12 },
-        { time: '2026-04-01T10:03:00+08:00', close: 1502, volume: 14 },
-        { time: '2026-04-01T10:04:00+08:00', close: 1503, volume: 15 },
-        { time: '2026-04-01T10:05:00+08:00', close: 1504, volume: 16 },
-      ],
-    },
-  });
-
-  expect(result.closes).toEqual([1500, 1501, 1502, 1503, 1504]);
-  expect(result.volumes).toEqual([10, 12, 14, 15, 16]);
-  expect(result.quoteTime).toBe('2026-04-01T10:05:00+08:00');
-});
-
-test('rejects payloads with fewer than 5 same-day bars', () => {
-  expect(() =>
-    normalizePrimaryQuote({
-      requestedTicker: '600519',
-      sourceName: 'primary',
-      usedFallback: false,
-      payload: {
-        symbol: 'sh600519',
-        name: 'Kweichow Moutai',
-        bars: [{ time: '2026-04-01T10:05:00+08:00', close: 1504, volume: 16 }],
-      },
-    }),
-  ).toThrow(/5 valid same-day/i);
-});
-```
+Cover these cases:
+- converts 5 ascending same-day 1-minute bars into `closes` and `volumes`
+- rejects fewer than 5 same-day bars
+- rejects cross-day series
+- rejects non-ascending timestamps
+- rejects invalid numeric values
+- rejects wrong returned ticker
+- sets `quoteTime` from the latest retained bar
 
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `npm test -- tests/unit/infra/quote-provider/normalizeQuote.test.ts`
-Expected: FAIL because normalizer does not exist
+Expected: FAIL because the normalizer does not exist yet
 
 - [ ] **Step 3: Write minimal normalizer implementation**
 
-Create `src/infra/quote-provider/normalizeQuote.ts` with:
-- strict symbol-match validation
-- ascending same-day one-minute bar validation
-- exact 5-bar extraction
-- `eventRisk: 'none'` default
-- `quoteTime` set from the latest retained bar
+Implement provider-agnostic normalization that:
+- accepts raw adapter output plus the requested ticker
+- validates the exact 5-bar same-day contract
+- outputs a `RealtimeSnapshot` with `eventRisk: 'none'`
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -239,68 +313,37 @@ git commit -m "feat: normalize realtime quote payloads"
 
 ---
 
-### Task 3: Add Primary and Fallback Quote Loading
+### Task 5: Add Primary-First, Fallback-Second Snapshot Loading
 
 **Files:**
-- Create: `src/infra/quote-provider/fetchPrimaryQuote.ts`
-- Create: `src/infra/quote-provider/fetchFallbackQuote.ts`
 - Create: `src/infra/quote-provider/loadRealtimeSnapshot.ts`
 - Create: `tests/unit/infra/quote-provider/loadRealtimeSnapshot.test.ts`
 
 - [ ] **Step 1: Write the failing loader tests**
 
-```ts
-import { expect, test, vi } from 'vitest';
-
-import { loadRealtimeSnapshot } from '../../../../src/infra/quote-provider/loadRealtimeSnapshot';
-
-test('uses fallback when primary throws', async () => {
-  const primary = vi.fn().mockRejectedValue(new Error('timeout'));
-  const fallback = vi.fn().mockResolvedValue({
-    ticker: '600519',
-    name: 'Kweichow Moutai',
-    market: 'SSE',
-    closes: [1500, 1501, 1502, 1503, 1504],
-    volumes: [10, 12, 14, 15, 16],
-    eventRisk: 'none',
-    quoteTime: '2026-04-01T10:05:00+08:00',
-    sourceName: 'fallback',
-    usedFallback: true,
-    freshness: 'active',
-  });
-
-  const result = await loadRealtimeSnapshot('600519', { primary, fallback });
-
-  expect(result.usedFallback).toBe(true);
-  expect(fallback).toHaveBeenCalledOnce();
-});
-
-test('fails when both providers fail', async () => {
-  const primary = vi.fn().mockRejectedValue(new Error('timeout'));
-  const fallback = vi.fn().mockRejectedValue(new Error('stale data'));
-
-  await expect(loadRealtimeSnapshot('600519', { primary, fallback })).rejects.toThrow(/Unable to load realtime quote/i);
-});
-```
+Cover these cases:
+- uses primary when primary passes validation and freshness checks
+- uses fallback when primary times out
+- uses fallback when primary is stale during active session
+- fails when both providers are stale during active session
+- fails when both providers throw
+- preserves `usedFallback`, `sourceName`, and `freshness` in the returned snapshot
 
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `npm test -- tests/unit/infra/quote-provider/loadRealtimeSnapshot.test.ts`
-Expected: FAIL because loader module does not exist
+Expected: FAIL because the orchestration module does not exist yet
 
 - [ ] **Step 3: Write minimal loader implementation**
 
-Implement:
-- `fetchPrimaryQuote.ts` with a 2-second timeout wrapper around `fetch`
-- `fetchFallbackQuote.ts` with the same timeout wrapper
-- `loadRealtimeSnapshot.ts` that:
-  - normalizes the ticker
-  - tries primary first
-  - falls back on timeout, bad payload, wrong ticker, stale quote, or insufficient bars
-  - returns the first valid snapshot
-  - throws one user-facing error if both fail
+Implement `loadRealtimeSnapshot.ts` to:
+- normalize the user ticker
+- call the primary adapter first
+- normalize and freshness-check the primary payload
+- fall back on timeout, malformed payload, wrong ticker, insufficient bars, stale active-session quote, or any adapter error
+- return one user-facing error only if both providers fail
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [ ] **Step 4: Run test to verify it passes**
 
 Run: `npm test -- tests/unit/infra/quote-provider/loadRealtimeSnapshot.test.ts`
 Expected: PASS
@@ -308,32 +351,30 @@ Expected: PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/infra/quote-provider/fetchPrimaryQuote.ts src/infra/quote-provider/fetchFallbackQuote.ts src/infra/quote-provider/loadRealtimeSnapshot.ts tests/unit/infra/quote-provider/loadRealtimeSnapshot.test.ts
-git commit -m "feat: add realtime quote loader with fallback"
+git add src/infra/quote-provider/loadRealtimeSnapshot.ts tests/unit/infra/quote-provider/loadRealtimeSnapshot.test.ts
+git commit -m "feat: add realtime snapshot loader"
 ```
 
 ---
 
-### Task 4: Switch Analysis Flow from Fixtures to Realtime Quotes
+### Task 6: Switch the Analysis Hook to the New Loader
 
 **Files:**
 - Modify: `src/features/analysis/useAnalyzeStock.ts`
 - Modify: `tests/unit/features/analysis/useAnalyzeStock.test.tsx`
 - Modify: `tests/integration/analysis-flow.test.tsx`
 
-- [ ] **Step 1: Write the failing hook and integration tests**
+- [ ] **Step 1: Write the failing hook and integration tests using the current harness shape**
 
-Add tests for:
-- successful realtime analysis returns result metadata
-- failed realtime fetch clears prior result and shows error
-- fallback result surfaces `usedFallback: true`
+In `useAnalyzeStock.test.tsx`, keep the component harness pattern and add assertions for:
+- successful realtime analysis exposes quote metadata on the result
+- a failed realtime request clears the visible result and shows an error
+- overlapping requests still prefer the newer result
 
-Example hook expectation:
-
-```ts
-expect(result.current.result?.analysis.sourceMode).toBe('local_template');
-expect(result.current.result?.quote.sourceName).toBe('primary');
-```
+In `analysis-flow.test.tsx`, update the mock seam to `../../src/infra/quote-provider/loadRealtimeSnapshot` and add assertions for:
+- realtime analysis path uses the new loader module
+- fallback metadata appears in the rendered result when `usedFallback` is true
+- stale failure does not leave a stale success card visible
 
 - [ ] **Step 2: Run tests to verify they fail**
 
@@ -341,17 +382,18 @@ Run:
 - `npm test -- tests/unit/features/analysis/useAnalyzeStock.test.tsx`
 - `npm test -- tests/integration/analysis-flow.test.tsx`
 
-Expected: FAIL because the hook does not yet expose realtime metadata
+Expected: FAIL because `useAnalyzeStock()` still imports `loadLocalSnapshot`
 
-- [ ] **Step 3: Write minimal integration changes**
+- [ ] **Step 3: Write minimal hook integration changes**
 
 Modify `useAnalyzeStock.ts` to:
-- replace `loadLocalSnapshot` default with `loadRealtimeSnapshot`
+- import `loadRealtimeSnapshot` from `src/infra/quote-provider/loadRealtimeSnapshot`
+- change the injected `loadSnapshot` type from `LocalSnapshot` to `RealtimeSnapshot`
 - keep request race protection
-- clear stale result before each new request
-- include quote metadata on successful result
+- clear the current result at the start of each request
+- include quote metadata in the returned view model
 
-Suggested view-model extension:
+Suggested shape:
 
 ```ts
 quote: {
@@ -374,91 +416,69 @@ Expected: PASS
 
 ```bash
 git add src/features/analysis/useAnalyzeStock.ts tests/unit/features/analysis/useAnalyzeStock.test.tsx tests/integration/analysis-flow.test.tsx
-git commit -m "feat: connect realtime quotes to analysis flow"
+git commit -m "feat: connect realtime quotes to analysis"
 ```
 
 ---
 
-### Task 5: Surface Quote Metadata in the Desktop UI
+### Task 7: Surface Quote Metadata in the Desktop UI and Re-Verify
 
 **Files:**
 - Modify: `src/app/App.tsx`
 - Modify: `src/features/analysis/AnalysisResultCard.tsx`
 - Modify: `tests/integration/analysis-flow.test.tsx`
 
-- [ ] **Step 1: Write the failing UI test**
+- [ ] **Step 1: Write the failing UI metadata assertions**
 
-Add assertions like:
-
-```ts
-expect(screen.getByText(/data source/i)).toHaveTextContent('primary');
-expect(screen.getByText(/quote time/i)).toBeInTheDocument();
-expect(screen.getByText(/fallback used/i)).toBeInTheDocument();
-```
+Add assertions for:
+- `Data source: primary` or `Data source: fallback`
+- quote timestamp label
+- fallback badge only when `usedFallback` is true
+- freshness label for lunch break or market-closed quotes
 
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `npm test -- tests/integration/analysis-flow.test.tsx`
-Expected: FAIL because the result card does not show quote metadata yet
+Expected: FAIL because the result card does not render quote metadata yet
 
 - [ ] **Step 3: Write minimal UI implementation**
 
-Update `AnalysisResultCard.tsx` to render:
-- data source label
-- quote timestamp
-- fallback badge only when `usedFallback` is true
-- freshness label for lunch break or market-closed data
+Modify `AnalysisResultCard.tsx` and `App.tsx` to render:
+- data source
+- quote time
+- fallback badge conditionally
+- freshness note when not in an active session
 
-Pass the new metadata through `App.tsx`.
+Keep all existing action, confidence, reason, risk, and disclaimer content.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [ ] **Step 4: Run focused tests to verify they pass**
 
 Run: `npm test -- tests/integration/analysis-flow.test.tsx`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Run full verification**
+
+Run:
+- `npm test`
+- `npm run tauri:dev`
+- `npm run tauri:build`
+
+Expected:
+- all tests PASS
+- desktop app launches
+- desktop build succeeds on the local platform
+
+- [ ] **Step 6: Commit**
 
 ```bash
-git add src/app/App.tsx src/features/analysis/AnalysisResultCard.tsx tests/integration/analysis-flow.test.tsx
-git commit -m "feat: show realtime quote metadata"
-```
-
----
-
-### Task 6: Run Full Verification
-
-**Files:**
-- Review only: `src/infra/quote-provider`
-- Review only: `src/features/analysis`
-- Review only: `tests/unit/infra/quote-provider`
-- Review only: `tests/integration/analysis-flow.test.tsx`
-
-- [ ] **Step 1: Run the full test suite**
-
-Run: `npm test`
-Expected: all unit and integration tests PASS
-
-- [ ] **Step 2: Run the desktop app in dev mode**
-
-Run: `npm run tauri:dev`
-Expected: app launches and realtime analysis path is reachable from the stock input form
-
-- [ ] **Step 3: Smoke-check desktop production packaging**
-
-Run: `npm run tauri:build`
-Expected: local platform bundle builds successfully after the realtime quote changes
-
-- [ ] **Step 4: Commit any last verification-only fixes**
-
-```bash
-git add .
-git commit -m "fix: finalize realtime quote integration"
+git add src/app/App.tsx src/features/analysis/AnalysisResultCard.tsx tests/integration/analysis-flow.test.tsx src/infra/quote-provider tests/unit/infra/quote-provider tests/unit/features/analysis/useAnalyzeStock.test.tsx
+git commit -m "feat: finalize realtime quote experience"
 ```
 
 ---
 
 ## Plan Review Notes
 
-- Prefer a small fetch wrapper with injectable `fetchImpl` for unit tests instead of test-global network mocks.
-- Provider endpoint details should stay inside `fetchPrimaryQuote.ts` and `fetchFallbackQuote.ts`; do not spread URL or query knowledge into the hook or UI.
-- If public providers do not expose 5 valid same-day one-minute bars consistently, stop and revisit the spec before weakening the contract.
+- Keep provider URLs, timeout values, and raw response parsing inside the adapter files only.
+- Do not re-use `loadLocalSnapshot.ts` as a wrapper around realtime loading; the fixture loader should remain available for isolated tests.
+- If the chosen public source does not expose five valid same-day one-minute bars consistently, stop and revisit the approved spec before changing implementation behavior.
