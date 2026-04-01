@@ -231,7 +231,7 @@ Use an injectable `fetchImpl` rather than global network mocks.
 Cover these cases in `fetchFallbackQuote.test.ts`:
 - parses a valid fallback payload
 - rejects malformed bars
-- rejects missing quote timestamp
+- preserves provider `quoteTime` when present and allows it to be absent when bar timestamps are usable
 - rejects wrong returned ticker
 - rejects timeout failures
 
